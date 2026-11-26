@@ -52,3 +52,14 @@ test("clock and message stamps", () => {
   assert.equal(clock12("09:05"), "9:05 AM");
   assert.equal(stamp(Date.parse("2026-10-14T02:51:00Z"), "America/Chicago"), "Tue Oct 13, 9:51 PM");
 });
+
+test("the calendar marks closed days, and a visit on one is outside opening hours", () => {
+  const week = Array.from({ length: 7 }, () => ({ open: "09:00", close: "18:00", closed: false }));
+  const special = [{ date: "2026-11-26", reason: "Thanksgiving", closed: true, open: "10:00", close: "14:00" }];
+  const table = calendarTable("2026-11-24", 5, special);
+  assert.match(table, /2026-11-26 — CLOSED: Thanksgiving/);
+  assert.match(table, /never suggest, offer or confirm a visit/);
+  assert.doesNotMatch(calendarTable("2026-11-24", 5), /CLOSED/);
+  assert.equal(withinOpeningHours(week, "2026-11-26", "12:00", special), false);
+  assert.equal(withinOpeningHours(week, "2026-11-26", "12:00"), true);
+});

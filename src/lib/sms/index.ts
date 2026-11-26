@@ -213,7 +213,7 @@ export async function aiReplyToText(customerKey: string | null, phone: string, {
   const hours = info.hours.map((h, i) => `${DAYS[i]}: ${h.closed ? "Closed" : `${h.open} to ${h.close}`}`).join("; ");
   const firstName = String(customer?.name ?? "").trim().split(/\s+/)[0] || null;
   const now = stamp(Date.now(), dealership.timeZone);
-  const calendar = calendarTable(dayKey(Date.now(), dealership.timeZone), 21);
+  const calendar = calendarTable(dayKey(Date.now(), dealership.timeZone), 21, info.specialDays);
   const line = (m: { direction: string; body: string; at: number }) => `[${stamp(m.at, dealership.timeZone)}] ${m.direction === "in" ? "Customer" : "Dealership"}: ${m.body}`;
 
   const system = `You text customers for ${dealership.name}, a used car dealership in the Dallas area. Text the way a friendly, sharp salesperson actually texts:

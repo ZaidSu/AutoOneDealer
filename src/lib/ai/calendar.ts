@@ -2,6 +2,8 @@
 // so the AI is given a calendar to read from, and the customer's day words ("tuesday", "tomorrow", "next friday") are turned
 // into a date here. Pure (no project imports) so it can be unit tested directly. Days are "YYYY-MM-DD" in the dealership's time zone.
 
+import { dayMark, hoursFor, type SpecialDay } from "./special-days.ts";
+
 const NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -23,12 +25,17 @@ export function longDate(day: string): string {
 }
 
 /** The next `n` days as a list the AI reads dates from, with today and tomorrow marked. */
-export function calendarTable(today: string, n = 21): string {
+export function calendarTable(today: string, n = 21, special?: SpecialDay[]): string {
   const lines: string[] = [];
+  let marked = false;
   for (let i = 0; i < n; i++) {
     const day = plusDays(today, i);
-    lines.push(`${longDate(day)}, ${day.slice(0, 4)} = ${day}${i === 0 ? " (TODAY)" : i === 1 ? " (tomorrow)" : ""}`);
+    const mark = dayMark(special, day);
+    marked ||= Boolean(mark);
+    lines.push(`${longDate(day)}, ${day.slice(0, 4)} = ${day}${i === 0 ? " (TODAY)" : i === 1 ? " (tomorrow)" : ""}${mark}`);
   }
+  // Days marked CLOSED are holidays: no visits are offered or confirmed then.
+  if (marked) lines.push("A day marked CLOSED: the dealership is closed, so never suggest, offer or confirm a visit that day (say we're closed, give the reason if there is one, and offer the next day we're open). A day marked SPECIAL HOURS: only offer times inside those hours.");
   return lines.join("\n");
 }
 
@@ -63,9 +70,9 @@ export function resolveDay(phrase: string, today: string, time = "12:00", nowClo
 
 export type DayHours = { open: string; close: string; closed: boolean };
 /** Is a visit at `day` `time` inside the opening hours? (hours: Monday first.) Unknown hours count as fine. */
-export function withinOpeningHours(hours: DayHours[] | undefined, day: string, time: string): boolean {
+export function withinOpeningHours(hours: DayHours[] | undefined, day: string, time: string, special?: SpecialDay[]): boolean {
   if (!Array.isArray(hours) || hours.length !== 7) return true;
-  const h = hours[(weekdayIndex(day) + 6) % 7];
+  const h = hoursFor(hours, special, day, (weekdayIndex(day) + 6) % 7);
   return Boolean(h) && !h.closed && time >= h.open && time < h.close;
 }
 

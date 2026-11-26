@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanSchedule, DEFAULT_SCHEDULE, describeSchedule, localDate, nextOpening, scheduleProblem, withinSchedule } from "../../src/lib/ai/hours.ts";
+import { cleanSpecialDays, dayMark, hoursFor, specialLines } from "../../src/lib/ai/special-days.ts";
 
 const TZ = "America/Chicago";
 // Oct 2026: CDT (UTC-5). Sunday Oct 4, Monday Oct 5.
@@ -45,18 +46,43 @@ test("when waiting replies get written", () => {
   assert.equal(nextOpening(weekdays, at("2026-10-10T20:00:00Z"), TZ), "Monday at 9 AM", "Saturday afternoon, weekdays only");
 });
 
-test("closed days: the AI is off all day on a picked date (Thanksgiving), and the next opening skips it", () => {
-  const s = { ...DEFAULT_SCHEDULE, closed: ["2026-11-26"] };
-  assert.equal(withinSchedule(s, at("2026-11-26T17:00:00Z"), TZ), false, "Thanksgiving 11 AM");
-  assert.equal(withinSchedule(s, at("2026-11-26T05:30:00Z"), TZ), false, "the night before is outside hours anyway");
-  assert.equal(withinSchedule(s, at("2026-11-27T17:00:00Z"), TZ), true, "the day after works again");
-  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-11-26T17:00:00Z"), TZ), true, "no closed days: works as before");
-  assert.equal(nextOpening(s, at("2026-11-26T14:00:00Z"), TZ), "tomorrow at 9 AM");
-  assert.equal(nextOpening({ ...s, closed: ["2026-11-26", "2026-11-27"] }, at("2026-11-26T14:00:00Z"), TZ), "Saturday at 9 AM");
+const sp = (date: string, over = {}) => ({ date, reason: "Thanksgiving", closed: true, open: "10:00", close: "14:00", ...over });
+
+test("special days: a closed day turns the AI off all day, and the next opening skips it", () => {
+  const list = [sp("2026-11-26")];
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-11-26T17:00:00Z"), TZ, list), false, "Thanksgiving 11 AM");
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-11-27T17:00:00Z"), TZ, list), true, "the day after works again");
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-11-26T17:00:00Z"), TZ), true, "no special days: works as before");
+  assert.equal(nextOpening(DEFAULT_SCHEDULE, at("2026-11-26T14:00:00Z"), TZ, list), "tomorrow at 9 AM");
+  assert.equal(nextOpening(DEFAULT_SCHEDULE, at("2026-11-26T14:00:00Z"), TZ, [...list, sp("2026-11-27")]), "Saturday at 9 AM");
   assert.equal(localDate(at("2026-11-27T04:30:00Z"), TZ), "2026-11-26", "Dallas date, not UTC");
 });
-test("closed days are cleaned: bad dates dropped, duplicates removed, none means no key", () => {
-  assert.deepEqual(cleanSchedule({ closed: ["2026-12-25", "nope", "2026-12-25", "2026-02-30x", "2026-11-26"] }).closed, ["2026-11-26", "2026-12-25"]);
-  assert.equal("closed" in cleanSchedule({ closed: [] }), false);
-  assert.equal("closed" in cleanSchedule(null), false);
+
+test("special hours: the AI works only inside them that day", () => {
+  const list = [sp("2026-12-24", { closed: false, reason: "Christmas Eve" })]; // 10 AM to 2 PM
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-12-24T17:00:00Z"), TZ, list), true, "11 AM");
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-12-24T21:00:00Z"), TZ, list), false, "3 PM is after the special close");
+});
+
+test("special days are cleaned: bad dates dropped, one per date, sorted, bad times become closed", () => {
+  const out = cleanSpecialDays([sp("2026-12-25"), sp("nope"), sp("2026-11-26", { reason: "  Thanks   Giving " }), sp("2026-12-25", { reason: "Christmas" }), sp("2026-12-31", { closed: false, open: "15:00", close: "10:00" })]);
+  assert.deepEqual(out.map((d) => d.date), ["2026-11-26", "2026-12-25", "2026-12-31"]);
+  assert.equal(out[0].reason, "Thanks Giving");
+  assert.equal(out[1].reason, "Christmas");
+  assert.equal(out[2].closed, true);
+  assert.deepEqual(cleanSpecialDays(null), []);
+});
+
+test("what the AI reads: calendar marks, facts lines, and the weekly hours override", () => {
+  const list = [sp("2026-11-26"), sp("2026-12-24", { closed: false, reason: "Christmas Eve" })];
+  assert.equal(dayMark(list, "2026-11-26"), " — CLOSED: Thanksgiving");
+  assert.equal(dayMark(list, "2026-12-24"), " — SPECIAL HOURS 10 AM to 2 PM: Christmas Eve");
+  assert.equal(dayMark(list, "2026-11-27"), "");
+  const lines = specialLines(list, "2026-11-20");
+  assert.match(lines, /Thu, Nov 26: CLOSED, Thanksgiving/);
+  assert.match(lines, /OPEN ONLY 10 AM to 2 PM/);
+  assert.equal(specialLines(list, "2027-01-02"), "", "past days are not shown");
+  const week = Array.from({ length: 7 }, () => ({ open: "09:00", close: "18:00", closed: false }));
+  assert.equal(hoursFor(week, list, "2026-11-26", 3).closed, true);
+  assert.equal(hoursFor(week, list, "2026-11-27", 4).open, "09:00");
 });

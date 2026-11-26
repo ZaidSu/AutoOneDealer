@@ -137,7 +137,7 @@ Hours:
 ${hours}
 ${hoursBlock(info)}
 TODAY IS ${stamp(Date.now(), dealership.timeZone)}. CALENDAR (take every date from here, never work out a date yourself):
-${calendarTable(dayKey(Date.now(), dealership.timeZone), 21)}
+${calendarTable(dayKey(Date.now(), dealership.timeZone), 21, info.specialDays)}
 Links:
 ${info.links || "none"}
 Other details:

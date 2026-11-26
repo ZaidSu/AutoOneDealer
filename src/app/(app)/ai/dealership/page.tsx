@@ -9,6 +9,8 @@ import { fetchSmsStatus } from "@/lib/sms/twilio";
 import { can } from "@/lib/auth/access";
 import { requirePageStaff } from "@/lib/auth/guard";
 import { dbState, fresh } from "@/lib/db";
+import { localDate } from "@/lib/ai/hours";
+import { dealership } from "@/lib/dealership";
 
 export const metadata: Metadata = { title: "Dealership info" };
 export const dynamic = "force-dynamic";
@@ -24,5 +26,5 @@ export default async function DealershipInfoPage() {
   // Ask Twilio where the most recent ones are now (delivered or not).
   const live: Record<string, string> = {};
   await Promise.all(alerts.slice(0, 8).filter((a) => a.sid).map(async (a) => { const r = await fetchSmsStatus(a.sid!); if (r) live[a.sid!] = r.status; }));
-  return <div className="max-w-3xl">{header}<DealershipInfoForm initial={info} canEdit={can.editAiSettings(staff.role)} /><div className="mt-6"><RepAlertLog alerts={alerts} live={live} canScan={can.editAiSettings(staff.role)} /></div></div>;
+  return <div className="max-w-3xl">{header}<DealershipInfoForm initial={info} canEdit={can.editAiSettings(staff.role)} today={localDate(new Date(), dealership.timeZone)} /><div className="mt-6"><RepAlertLog alerts={alerts} live={live} canScan={can.editAiSettings(staff.role)} /></div></div>;
 }

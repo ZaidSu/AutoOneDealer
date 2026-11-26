@@ -1,5 +1,7 @@
 // What the AI assistant knows about the dealership, saved in the database (app_settings).
 import { cleanShippingRate } from "./status-rules";
+import { cleanSpecialDays } from "./special-days";
+import { dropCached } from "@/lib/utils/cache";
 import { cleanTypingSpeed } from "./typing";
 import { getSetting, setSetting } from "@/lib/db/data";
 
@@ -61,10 +63,11 @@ export async function saveDealershipInfo(input: DealershipInfo) {
   const clean: DealershipInfo = {
     address: text(input.address, 200).trim(), phone: text(input.phone, 40).trim(), repAlertPhone: text(input.repAlertPhone, 40).trim(), repAlertPhone2: text(input.repAlertPhone2, 40).trim(), repAlertPhone3: text(input.repAlertPhone3, 40).trim(), website: text(input.website, 200).trim(),
     links: text(input.links, 4000), notes: "",
-    carfaxLink: text(input.carfaxLink, 400).trim(), shippingPerMile: cleanShippingRate(input.shippingPerMile), typingSpeed: cleanTypingSpeed(input.typingSpeed),
+    carfaxLink: text(input.carfaxLink, 400).trim(), shippingPerMile: cleanShippingRate(input.shippingPerMile), specialDays: cleanSpecialDays(input.specialDays), typingSpeed: cleanTypingSpeed(input.typingSpeed),
     hours: DAYS.map((_, i) => ({ open: time(input.hours?.[i]?.open, "10:00"), close: time(input.hours?.[i]?.close, "19:00"), closed: Boolean(input.hours?.[i]?.closed) })),
   };
   await setSetting("dealership_info", JSON.stringify(clean));
+  dropCached("sched:"); // the AI's working hours include the special days
 }
 
 function cleanQa(list: QA[]): QA[] {

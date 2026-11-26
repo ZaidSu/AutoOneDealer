@@ -40,3 +40,14 @@ test("follow-up message fills in the name and car, with fallbacks", () => {
   assert.equal(renderFollowupMessage("Hi {first_name}, how's your {car}?", { ...v, firstName: null, car: null }), "Hi there, how's your car?");
   assert.equal(renderFollowupMessage("Hi {nope}  there", v), "Hi there");
 });
+
+test("a special day closes the dealership for that date and names the reason", () => {
+  const week = Array.from({ length: 7 }, () => ({ open: "09:00", close: "18:00", closed: false }));
+  const special = [{ date: "2026-11-26", reason: "Thanksgiving", closed: true, open: "10:00", close: "14:00" }];
+  const thu = new Date("2026-11-26T17:00:00Z"); // Thursday 11 AM Dallas
+  const s = openStatus(week, thu, "America/Chicago", special);
+  assert.equal(s.open, false);
+  assert.equal(s.reason, "Thanksgiving");
+  assert.match(s.when ?? "", /^tomorrow at 9 AM$/);
+  assert.equal(openStatus(week, thu, "America/Chicago").open, true, "without the special day it is open");
+});

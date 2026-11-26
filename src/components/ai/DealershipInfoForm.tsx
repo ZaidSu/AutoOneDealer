@@ -4,10 +4,12 @@ import { saveDealershipInfoAction, sendRepAlertTestAction } from "@/app/actions"
 import ReadOnlyNotice from "@/components/ai/ReadOnlyNotice";
 import { repAlertNumbers } from "@/lib/ai/rep-numbers";
 import { TYPING_SPEEDS } from "@/lib/ai/typing";
+import { niceDay, type SpecialDay } from "@/lib/ai/special-days";
 import { DAYS, type DealershipInfo } from "@/lib/ai/types";
 
-export default function DealershipInfoForm({ initial, canEdit }: { initial: DealershipInfo; canEdit: boolean }) {
+export default function DealershipInfoForm({ initial, canEdit, today }: { initial: DealershipInfo; canEdit: boolean; today: string }) {
   const [info, setInfo] = useState(initial);
+  const [pick, setPick] = useState("");
   const [rate, setRate] = useState(String(initial.shippingPerMile ?? 1.5));
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -19,8 +21,12 @@ export default function DealershipInfoForm({ initial, canEdit }: { initial: Deal
   const setHours = (i: number, patch: Partial<DealershipInfo["hours"][number]>) => {
     setInfo({ ...info, hours: info.hours.map((h, j) => (j === i ? { ...h, ...patch } : h)) }); setResult(null);
   };
+  const special = (info.specialDays ?? []).filter((s) => s.date >= today); // days that already passed drop off
+  const setSpecial = (list: SpecialDay[]) => { setInfo({ ...info, specialDays: list }); setResult(null); };
+  const addSpecial = (date: string, reason = "") => { if (date >= today && !special.some((s) => s.date === date)) setSpecial([...special, { date, reason, closed: true, open: "10:00", close: "14:00" }].sort((a, b) => a.date.localeCompare(b.date))); setPick(""); };
+  const patchSpecial = (date: string, patch: Partial<SpecialDay>) => setSpecial(special.map((s) => (s.date === date ? { ...s, ...patch } : s)));
   const save = () => start(async () => {
-    const r = await saveDealershipInfoAction(info);
+    const r = await saveDealershipInfoAction({ ...info, specialDays: special });
     setResult(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error });
   });
 
@@ -129,6 +135,41 @@ export default function DealershipInfoForm({ initial, canEdit }: { initial: Deal
             );
           })}
         </ul>
+      </section>
+
+      <section className="panel p-5">
+        <h2 className="text-[17px] font-semibold">Special days</h2>
+        <p className="mt-1 text-sm text-muted">Holidays or days with different hours, like Thanksgiving. On these days the dealership counts as closed (or open only the hours you set), for the AI too: it won&apos;t work, offer or book visits on a closed day, and it tells customers the reason.</p>
+        <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2">
+          <label className="text-sm text-muted">Pick a day
+            <input type="date" value={pick} min={today} disabled={!canEdit} onChange={(e) => setPick(e.target.value)} className="input mt-1 h-10 w-44" />
+          </label>
+          <button type="button" className="btn btn-sm" disabled={!canEdit || !pick} onClick={() => addSpecial(pick)}>Add day</button>
+          <button type="button" className="btn btn-sm" disabled={!canEdit || special.some((s) => s.date === today)} onClick={() => addSpecial(today, "")}>Closed today</button>
+        </div>
+        {special.length === 0 ? <p className="mt-3 text-sm text-muted">No special days yet.</p> : (
+          <ul className="mt-3 divide-y divide-line">
+            {special.map((s) => (
+              <li key={s.date} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+                <span className="w-28 font-medium">{niceDay(s.date)}{s.date === today ? " (today)" : ""}</span>
+                <input aria-label={`Reason for ${niceDay(s.date)}`} placeholder="Reason, like Thanksgiving" maxLength={80} disabled={!canEdit} value={s.reason} onChange={(e) => patchSpecial(s.date, { reason: e.target.value })} className="input mt-0 h-9 w-52" />
+                <label className="flex items-center gap-2 text-sm text-muted">
+                  <input type="checkbox" disabled={!canEdit} checked={s.closed} onChange={(e) => patchSpecial(s.date, { closed: e.target.checked })} className="size-4 accent-signal" />
+                  Closed all day
+                </label>
+                {!s.closed && (
+                  <span className="flex items-center gap-2">
+                    <input type="time" aria-label="Opens" disabled={!canEdit} value={s.open} onChange={(e) => patchSpecial(s.date, { open: e.target.value })} className="input mt-0 h-9 w-32" />
+                    <span className="text-muted">to</span>
+                    <input type="time" aria-label="Closes" disabled={!canEdit} value={s.close} onChange={(e) => patchSpecial(s.date, { close: e.target.value })} className="input mt-0 h-9 w-32" />
+                  </span>
+                )}
+                <button type="button" aria-label={`Remove ${niceDay(s.date)}`} disabled={!canEdit} onClick={() => setSpecial(special.filter((x) => x.date !== s.date))} className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:text-signal">×</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-sm text-muted">Press Save at the bottom to apply.</p>
       </section>
 
       <section className="panel p-5">

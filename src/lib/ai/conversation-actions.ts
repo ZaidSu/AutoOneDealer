@@ -4,6 +4,7 @@
 //    the dealership's phone gets a text with their name, number, what they want and what was said
 import { aiConfigured, askClaude } from "@/lib/ai/claude";
 import { ACTIONS_SYSTEM, parseActions, repAlertText } from "@/lib/ai/action-parse";
+import { specialOn } from "@/lib/ai/special-days";
 import { calendarTable, clock12, shortDate, stamp, withinOpeningHours } from "@/lib/ai/calendar";
 import { logRepAlert } from "@/lib/ai/rep-alerts";
 import { repAlertNumbers } from "@/lib/ai/rep-numbers";
@@ -35,7 +36,7 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
     const info = await getDealershipInfo();
     const raw = await askClaude({
       system: ACTIONS_SYSTEM,
-      prompt: `NOW: ${stamp(nowMs, dealership.timeZone)} (${today}, dealership local time)\nTHE CUSTOMER'S LATEST MESSAGE WAS SENT: ${stamp(refMs, dealership.timeZone)}\nCAR ON FILE: ${ctx.vehicle ?? "unknown"}\n\nCALENDAR (read dates from here):\n${calendarTable(refDay, 21)}\n\nCONVERSATION (oldest first):\n${ctx.conversation.slice(-4000)}`,
+      prompt: `NOW: ${stamp(nowMs, dealership.timeZone)} (${today}, dealership local time)\nTHE CUSTOMER'S LATEST MESSAGE WAS SENT: ${stamp(refMs, dealership.timeZone)}\nCAR ON FILE: ${ctx.vehicle ?? "unknown"}\n\nCALENDAR (read dates from here):\n${calendarTable(refDay, 21, info.specialDays)}\n\nCONVERSATION (oldest first):\n${ctx.conversation.slice(-4000)}`,
       maxTokens: 300,
     });
     const actions = parseActions(raw, refDay, addDays(today, 45), refClock);
@@ -44,11 +45,13 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
     const phone10 = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
     const who = ctx.name?.trim() || (phone10 ? `the customer at ${phone10}` : "A customer");
 
+    // A holiday the dealership is closed: never book a visit on it (the reply already offered another day).
+    if (actions.booking && specialOn(info.specialDays, actions.booking.date)?.closed) actions.booking = null;
     if (actions.booking && !opts.backfill) {
       const startsAt = zonedToUtc(actions.booking.date, actions.booking.time, dealership.timeZone);
       if (startsAt && startsAt.getTime() > Date.now()) {
         const when = `${shortDate(actions.booking.date)} at ${clock12(actions.booking.time)}`;
-        const closedNote = withinOpeningHours(info.hours, actions.booking.date, actions.booking.time) ? "" : " This time is outside your opening hours, so check it.";
+        const closedNote = withinOpeningHours(info.hours, actions.booking.date, actions.booking.time, info.specialDays) ? "" : " This time is outside your opening hours, so check it.";
         const said = actions.booking.said ? ` The customer wrote: "${actions.booking.said}".` : "";
         // Already booked around then? Then it's the same visit.
         const [dupe] = await sql`select 1 from appointments where customer_key = ${ctx.customerKey} and status = 'scheduled'
