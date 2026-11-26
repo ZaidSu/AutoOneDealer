@@ -5,6 +5,8 @@ export type AiSchedule = {
   /** "09:00" and "20:00": 24-hour clock, from is included, to is not. */
   from: string;
   to: string;
+  /** Days the dealership is closed (holidays, a day off) as "2026-11-26", Dallas dates. The AI doesn't work on these at all. */
+  closed?: string[];
 };
 
 /** Every day, 9 AM to 8 PM. */
@@ -14,13 +16,22 @@ const FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 
 const time = (v: unknown, fallback: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : fallback);
 
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/** "2026-11-26": the calendar date right now in the given time zone. */
+export function localDate(now: Date, timeZone: string): string {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${g("year")}-${g("month")}-${g("day")}`;
+}
+
 /** Always returns a usable schedule: bad or missing parts fall back to the default. */
 export function cleanSchedule(input: unknown): AiSchedule {
   const raw = (input && typeof input === "object" ? input : {}) as Partial<AiSchedule>;
   const days = Array.isArray(raw.days) ? [...new Set(raw.days.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))].sort() : DEFAULT_SCHEDULE.days;
   const from = time(raw.from, DEFAULT_SCHEDULE.from);
   const to = time(raw.to, DEFAULT_SCHEDULE.to);
-  return { days, from, to: to > from ? to : DEFAULT_SCHEDULE.to };
+  const closed = Array.isArray(raw.closed) ? [...new Set(raw.closed.map(String).filter((d) => DATE.test(d)))].sort().slice(0, 200) : [];
+  return { days, from, to: to > from ? to : DEFAULT_SCHEDULE.to, ...(closed.length ? { closed } : {}) };
 }
 
 /** Why a schedule can't be saved, or null if it's fine. */
@@ -37,7 +48,7 @@ export function withinSchedule(schedule: AiSchedule, now: Date, timeZone: string
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   const day = WEEKDAYS.indexOf(get("weekday")) + 1;
   const clock = `${get("hour").replace(/^24$/, "00")}:${get("minute")}`;
-  return schedule.days.includes(day) && clock >= schedule.from && clock < schedule.to;
+  return schedule.days.includes(day) && clock >= schedule.from && clock < schedule.to && !schedule.closed?.includes(localDate(now, timeZone));
 }
 
 const clock12 = (t: string) => {
@@ -57,11 +68,11 @@ export function describeSchedule(s: AiSchedule): string {
 
 /** The next time the AI works, as words for "the reply is written at ..." (e.g. "Monday at 9 AM"). */
 export function nextOpening(s: AiSchedule, now: Date, timeZone: string): string {
-  for (let i = 0; i <= 7; i++) {
+  for (let i = 0; i <= 21; i++) {
     const probe = new Date(now.getTime() + i * 86400_000);
     const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(probe);
     const day = WEEKDAYS.indexOf(parts.find((p) => p.type === "weekday")?.value ?? "") + 1;
-    if (!s.days.includes(day)) continue;
+    if (!s.days.includes(day) || s.closed?.includes(localDate(probe, timeZone))) continue;
     const clockNow = `${(parts.find((p) => p.type === "hour")?.value ?? "").replace(/^24$/, "00")}:${parts.find((p) => p.type === "minute")?.value ?? ""}`;
     if (i === 0 && clockNow >= s.from) continue; // today's window already started (and ended), so the next one is a later day
     return `${i === 0 ? "today" : i === 1 ? "tomorrow" : FULL[day - 1]} at ${clock12(s.from)}`;

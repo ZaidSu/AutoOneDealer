@@ -549,7 +549,7 @@ export async function savePurchaseFollowupAction(on: boolean, days: number, mess
   return { ok: true, message: on ? `Saved. Customers get a follow-up text ${d} day${d === 1 ? "" : "s"} after they're marked purchased.` : "Saved. Purchase follow-up texts are off." };
 }
 
-export async function saveAiScheduleAction(input: { days: number[]; from: string; to: string }): Promise<ActionResult> {
+export async function saveAiScheduleAction(input: { days: number[]; from: string; to: string; closed?: string[] }): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
   if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
@@ -558,9 +558,10 @@ export async function saveAiScheduleAction(input: { days: number[]; from: string
   if (problem) return fail(problem);
   const { saveAiSchedule, describeSchedule } = await import("@/lib/ai/schedule");
   try {
-    const saved = await saveAiSchedule({ days: input.days.map(Number), from: input.from, to: input.to });
+    const saved = await saveAiSchedule({ days: input.days.map(Number), from: input.from, to: input.to, closed: Array.isArray(input.closed) ? input.closed : [] });
     revalidatePath("/ai/automations"); revalidatePath("/ai/emails"); revalidatePath("/ai/texts");
-    return { ok: true, message: `Saved. The AI works ${describeSchedule(saved)} (Dallas time).` };
+    const off = saved.closed?.length ?? 0;
+    return { ok: true, message: `Saved. The AI works ${describeSchedule(saved)} (Dallas time)${off ? `, and is off on the ${off} closed day${off === 1 ? "" : "s"} you picked` : ""}.` };
   } catch { return NO_DB; }
 }
 

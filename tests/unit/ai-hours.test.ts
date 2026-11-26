@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanSchedule, DEFAULT_SCHEDULE, describeSchedule, nextOpening, scheduleProblem, withinSchedule } from "../../src/lib/ai/hours.ts";
+import { cleanSchedule, DEFAULT_SCHEDULE, describeSchedule, localDate, nextOpening, scheduleProblem, withinSchedule } from "../../src/lib/ai/hours.ts";
 
 const TZ = "America/Chicago";
 // Oct 2026: CDT (UTC-5). Sunday Oct 4, Monday Oct 5.
@@ -43,4 +43,20 @@ test("when waiting replies get written", () => {
   const weekdays = { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00" };
   assert.equal(nextOpening(weekdays, at("2026-10-04T20:00:00Z"), TZ), "tomorrow at 9 AM", "Sunday afternoon, weekdays only");
   assert.equal(nextOpening(weekdays, at("2026-10-10T20:00:00Z"), TZ), "Monday at 9 AM", "Saturday afternoon, weekdays only");
+});
+
+test("closed days: the AI is off all day on a picked date (Thanksgiving), and the next opening skips it", () => {
+  const s = { ...DEFAULT_SCHEDULE, closed: ["2026-11-26"] };
+  assert.equal(withinSchedule(s, at("2026-11-26T17:00:00Z"), TZ), false, "Thanksgiving 11 AM");
+  assert.equal(withinSchedule(s, at("2026-11-26T05:30:00Z"), TZ), false, "the night before is outside hours anyway");
+  assert.equal(withinSchedule(s, at("2026-11-27T17:00:00Z"), TZ), true, "the day after works again");
+  assert.equal(withinSchedule(DEFAULT_SCHEDULE, at("2026-11-26T17:00:00Z"), TZ), true, "no closed days: works as before");
+  assert.equal(nextOpening(s, at("2026-11-26T14:00:00Z"), TZ), "tomorrow at 9 AM");
+  assert.equal(nextOpening({ ...s, closed: ["2026-11-26", "2026-11-27"] }, at("2026-11-26T14:00:00Z"), TZ), "Saturday at 9 AM");
+  assert.equal(localDate(at("2026-11-27T04:30:00Z"), TZ), "2026-11-26", "Dallas date, not UTC");
+});
+test("closed days are cleaned: bad dates dropped, duplicates removed, none means no key", () => {
+  assert.deepEqual(cleanSchedule({ closed: ["2026-12-25", "nope", "2026-12-25", "2026-02-30x", "2026-11-26"] }).closed, ["2026-11-26", "2026-12-25"]);
+  assert.equal("closed" in cleanSchedule({ closed: [] }), false);
+  assert.equal("closed" in cleanSchedule(null), false);
 });

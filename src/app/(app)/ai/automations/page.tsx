@@ -11,6 +11,8 @@ import { canSendFrom } from "@/lib/auth/google";
 import { requirePageStaff } from "@/lib/auth/guard";
 import { getAlertSettings } from "@/lib/ai/alerts";
 import { getDigestSettings, getDigestStatus } from "@/lib/ai/digest";
+import { localDate } from "@/lib/ai/hours";
+import { dealership } from "@/lib/dealership";
 import { describeSchedule, getAiSchedule } from "@/lib/ai/schedule";
 import { getGmailConnection } from "@/lib/gmail/connection";
 import { dbState, fresh } from "@/lib/db";
@@ -44,7 +46,7 @@ export default async function AutomationsPage() {
           The AI writes and sends emails and texts only on these days and between these times (Dallas time). Right now: {describeSchedule(schedule)}.
           Anything that arrives outside these hours waits until the AI is working again.
         </p>
-        <div className="mt-4 border-t border-line pt-4"><AiScheduleForm initial={schedule} canChange={canChange} /></div>
+        <div className="mt-4 border-t border-line pt-4"><AiScheduleForm initial={schedule} canChange={canChange} today={localDate(new Date(), dealership.timeZone)} /></div>
       </section>
 
       <section aria-labelledby="digest" className="panel mt-8 p-5">
