@@ -3,6 +3,7 @@
 // answer that goes back in the same Gmail thread, using the whole conversation so far.
 import { askClaude, aiConfigured } from "@/lib/ai/claude";
 import { CONVERSATION_RULES, DEPOSIT_RULES, isNoReply, riskyPromise } from "@/lib/ai/status-rules";
+import { guardReply, OUTPUT_RULE } from "@/lib/ai/reply-guard";
 import { dealershipFacts, getAutoSend, sendReply } from "@/lib/ai/replies";
 import { getAiTraining, getDealershipInfo } from "@/lib/ai/settings";
 import { canSendFrom } from "@/lib/auth/google";
@@ -120,7 +121,7 @@ ${OFFERUP_TEXT_RULES}
 - Don't repeat what was already said; answer what they just wrote.
 ${DEPOSIT_RULES}
 ${CONVERSATION_RULES}
-Reply with only the message text.` : `You answer customer emails for ${dealership.name}, a used car dealership in the Dallas area. The customer is replying to an earlier email from the dealership.
+${OUTPUT_RULE}` : `You answer customer emails for ${dealership.name}, a used car dealership in the Dallas area. The customer is replying to an earlier email from the dealership.
 Write like a friendly, professional salesperson continuing the conversation:
 - Plain text only, no markdown. 40 to 120 words. Don't repeat what was already said; answer what they just wrote.
 - Use the facts below and what was said earlier in the conversation. Never make up prices, financing approvals, rates, payments, trade-in values or delivery; if you don't know, say a salesperson will confirm. For availability, use the CARS ON OUR LOT list and the LIVE INVENTORY CHECK below: a car on the list is available (give price, mileage and link). Only say a salesperson will confirm if there is no list or check at all.
@@ -130,7 +131,7 @@ Write like a friendly, professional salesperson continuing the conversation:
 - If they wrote in Spanish, reply in Spanish.
 ${DEPOSIT_RULES}
 ${CONVERSATION_RULES}
-Reply with only the email body.`;
+${OUTPUT_RULE.replace("words the customer will read", "email body the customer will read")}`;
     const conversation = messages.length
       ? messages.map((m) => `${emailOf(m.from) === reply.from_email ? "CUSTOMER" : "DEALERSHIP"} (${new Date(m.receivedAt).toLocaleString("en-US", { timeZone: dealership.timeZone })}): ${newPartOnly(m.text || m.snippet).slice(0, 1500)}`).join("\n\n")
       : `CUSTOMER: ${reply.body}`;
@@ -144,9 +145,10 @@ ${conversation}
 
 THE EMAIL TO ANSWER NOW:
 ${reply.body}`;
-    const raw = (await askClaude({ system, prompt, maxTokens: 600 })).trim().slice(0, 4000);
+    const guarded = guardReply(await askClaude({ system, prompt, maxTokens: 600 }), { dealerName: offerUp ? dealership.name : undefined });
+    const raw = guarded.text.slice(0, 4000);
     const body = offerUp ? textify(raw) : raw;
-    if (isNoReply(raw) || body.length < (offerUp ? 3 : 20)) { out.skipped++; continue; } // nothing left to say
+    if (guarded.noReply || isNoReply(raw) || body.length < (offerUp ? 3 : 20)) { out.skipped++; continue; } // nothing left to say
     const [cust] = await sql`select name, phone, email, last_vehicle from customers where key = ${reply.customer_key}`.catch(() => [] as Record<string, unknown>[]);
     await actOnConversation({
       customerKey: reply.customer_key ?? null, name: (cust?.name as string) ?? reply.from_name ?? null, phone: (cust?.phone as string) ?? null, email: reply.from_email, vehicle: (cust?.last_vehicle as string) ?? null, channel: "email",
@@ -156,7 +158,9 @@ ${reply.body}`;
     const subject = /^re:/i.test(reply.subject) ? reply.subject : `Re: ${reply.subject}`;
     const [row] = await sql`insert into ai_replies ${sql({ ...base, subject: subject.slice(0, 150), body, status: "draft" })} on conflict (lead_id) do nothing returning id`;
     out.drafted++;
-    if (row && sendNow && !riskyPromise(body)) {
+    const held = riskyPromise(body, String(reply.body ?? "")) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
+    if (held && row) await sql`update ai_replies set error = ${`Waiting for a person to check: ${held}`} where id = ${row.id}`.catch(() => undefined);
+    if (row && sendNow && !held) {
       const sent = await sendReply(Number(row.id), { subject, body }, "AI (automatic)");
       if (sent.ok) out.sent++;
     }

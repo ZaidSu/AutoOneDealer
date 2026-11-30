@@ -3,6 +3,7 @@
 // on the same page (on a phone the list is replaced by the messages, with a Back button).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLivePoll } from "@/components/ui/useLivePoll";
 import { useEffect, useState } from "react";
 import TextThread from "@/components/customers/TextThread";
 
@@ -22,11 +23,8 @@ export default function TextsInbox({ rows }: { rows: InboxRow[] }) {
     const first = rows.find((r) => r.customerKey);
     if (first) setPicked(first.key);
   }, [rows, picked]);
-  // New texts show up on their own.
-  useEffect(() => {
-    const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), 20_000);
-    return () => clearInterval(t);
-  }, [router]);
+  // New texts show up on their own (every 30 seconds while someone is using the page; a screen left open stops checking).
+  useLivePoll(() => router.refresh(), 30_000);
 
   const current = rows.find((r) => r.key === picked) ?? null;
 

@@ -1,6 +1,7 @@
 // AI email replies to new leads: Claude writes a draft, a person approves it, AutoDash sends it from the
 // dealership Gmail to the customer's own address. Every draft and every sent email is kept in ai_replies.
 import { DEPOSIT_RULES, riskyPromise, shippingRule } from "@/lib/ai/status-rules";
+import { guardReply } from "@/lib/ai/reply-guard";
 import { askClaude, aiConfigured } from "@/lib/ai/claude";
 import { DAYS } from "@/lib/ai/types";
 import { getAiTraining, getDealershipInfo } from "@/lib/ai/settings";
@@ -99,7 +100,7 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
     const [recent] = await sql`select 1 from ai_replies where to_email = ${email} and status in ('draft', 'sent') and created_at > now() - interval '7 days' limit 1`;
     if (recent) { await skip("This customer already has an AI email from the last 7 days."); continue; }
     try {
-      const { subject, body } = await writeReply(lead, info, training);
+      const { subject, body, leaked } = await writeReply(lead, info, training);
       const [row] = await sql`insert into ai_replies ${sql({ ...base, subject, body, status: "draft" })} on conflict (lead_id) do nothing returning id`;
       drafted++;
       // A first message that already needs a person (asks for a Carfax, talks numbers, wants to buy) alerts the dealership phone right away.
@@ -110,7 +111,9 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
           sentAt: lead.received_at ? new Date(lead.received_at as string).getTime() : undefined,
         });
       }
-      if (row && sendNow && !riskyPromise(body)) { // a reply that promises something only a person can promise waits as a draft
+      const held = riskyPromise(body, String(lead.comments ?? "")) ?? (leaked ? "contained the AI's own notes, which were cut out" : null);
+      if (held && row) await sql`update ai_replies set error = ${`Waiting for a person to check: ${held}`} where id = ${row.id}`.catch(() => undefined);
+      if (row && sendNow && !held) { // a reply that promises something only a person can promise waits as a draft
         const result = await sendReply(Number(row.id), { subject, body }, "AI (automatic)");
         if (result.ok) sent++;
         else console.error("[autodash:ai] automatic send failed, left as a draft:", result.error);
@@ -157,6 +160,7 @@ ${OFFERUP_TEXT_RULES}
 ${DEPOSIT_RULES}
 ${shippingRule(info.shippingPerMile)}
 - Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts and never add a sign-off.
+"body" holds only the words the customer reads: never notes about the customer, the conversation or your thinking.
 Reply with only JSON: {"subject": "...", "body": "..."}` : `You write email replies for ${dealership.name}, a used car dealership, to customers who just sent a lead through a car listing site.
 Write like a friendly, professional salesperson at the dealership. Rules:
 - Plain text only. No markdown, no bullet symbols, no emojis. 60 to 130 words.
@@ -171,6 +175,7 @@ ${shippingRule(info.shippingPerMile)}
 - If the lead is from OfferUp, the customer is chatting inside the OfferUp app: answer their question directly in 40 to 90 words, in a conversational tone, with no "thank you for your inquiry" opening.
 - If the lead is a financing pre-qualification (for example from Westlake Financial): congratulate them on being pre-qualified for that car, invite them to come in to finish the deal and see the car, and list what to bring if it's given. You may mention the down payment and monthly payment it shows, but always as pre-qualified estimates, never as a final approval, and don't mention the APR. For availability, follow the LIVE INVENTORY CHECK; if there is none, say the team will confirm.
 - Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts.
+"body" holds only the words the customer reads: never notes about the customer, the conversation or your thinking.
 Reply with only JSON: {"subject": "...", "body": "..."}`;
   const stillForSale = await availabilityNote(lead.vehicle as string | null, { vin: lead.vin as string | null, stock: lead.stock as string | null, phone: info.phone });
   const prompt = `${dealershipFacts(info, training)}
@@ -185,10 +190,11 @@ Their message: ${String(lead.comments ?? "").slice(0, 3000) || "(no message, jus
   const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
   let parsed: { subject?: string; body?: string } = {};
   try { parsed = JSON.parse(json); } catch { /* handled below */ }
-  const body = offerUp ? textify(String(parsed.body ?? "")) : String(parsed.body ?? "").trim();
+  const guarded = guardReply(String(parsed.body ?? ""), { dealerName: offerUp ? dealership.name : undefined });
+  const body = offerUp ? textify(guarded.text) : guarded.text;
   if (body.length < (offerUp ? 5 : 20)) throw new Error("The AI's reply came back empty or unreadable.");
   const subject = String(parsed.subject ?? "").trim() || `Your inquiry${lead.vehicle ? ` about the ${lead.vehicle}` : ""} at ${dealership.name}`;
-  return { subject: subject.slice(0, 150), body: body.slice(0, 4000) };
+  return { subject: subject.slice(0, 150), body: body.slice(0, 4000), leaked: guarded.leaked };
 }
 
 export async function listReplies(): Promise<{ drafts: AiReply[]; history: AiReply[] }> {

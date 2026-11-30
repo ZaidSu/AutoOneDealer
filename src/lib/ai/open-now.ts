@@ -45,7 +45,7 @@ export function closedNote(status: OpenStatus, phone?: string): string {
   return `THE DEALERSHIP IS CLOSED RIGHT NOW${status.reason ? ` (${status.reason})` : ""}. ${next}
 When closed:
 - Never tell the customer to call or come in right now${phone ? ` (don't push the phone number ${phone} as the next step)` : ""}, and never say anyone will call "right away" or "in a few minutes".
-- If they need something only a person can give (a vehicle history / Carfax report, a call, numbers or financing, holding a car, anything you can't answer), warmly say you've passed it to the team and they'll send it or follow up as soon as the dealership opens${status.when ? ` (${status.when})` : ""}.
+- If they need something only a person can give (a vehicle history / Carfax report, a call, numbers or financing, holding a car, anything you can't answer), warmly say you've passed it to the team and they'll follow up once we're open. You may say when we open${status.when ? ` (${status.when})` : ""}, but never promise the team will do it at that exact time.
 - You can still answer simple things from the facts: price, mileage, whether the car is available, hours, address.
 - Keep it short and don't apologize more than once.`;
 }

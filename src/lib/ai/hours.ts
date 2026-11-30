@@ -82,3 +82,13 @@ export function nextOpening(s: AiSchedule, now: Date, timeZone: string, special?
   }
   return "the next working hour";
 }
+
+/** Texts WE start (a first text to a new lead, an after-purchase check-in) only go out from 8 AM to 9 PM dealership time,
+ *  whatever the AI's working hours are: nobody should get a cold text from a car dealer at midnight. Replies to a customer
+ *  who just texted us are not limited by this. */
+export const START_TEXTS_FROM = 8;
+export const START_TEXTS_UNTIL = 21;
+export function quietHoursNow(now: Date, timeZone: string): boolean {
+  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(now));
+  return h < START_TEXTS_FROM || h >= START_TEXTS_UNTIL;
+}

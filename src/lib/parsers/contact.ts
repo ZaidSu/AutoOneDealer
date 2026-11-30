@@ -11,11 +11,14 @@ export function digits(value: string) {
   return value.replace(/\D/g, "");
 }
 
+/** A real US number: the area code and the exchange (the next 3 digits) never start with 0 or 1. "1214306160" is a
+ *  mistyped number (an extra 1 in front, a digit missing at the end): texts to it can never arrive, so it isn't used. */
+export const isUsNumber = (ten: string) => /^[2-9]\d{2}[2-9]\d{6}$/.test(ten);
+
 export function normalizePhone(value: string | null | undefined): string | null {
   const d = digits(String(value ?? ""));
-  if (d.length === 10) return d;
-  if (d.length === 11 && d.startsWith("1")) return d.slice(1);
-  return null;
+  const ten = d.length === 10 ? d : d.length === 11 && d.startsWith("1") ? d.slice(1) : null;
+  return ten && isUsNumber(ten) ? ten : null;
 }
 
 export function isPhone(line: string) {

@@ -8,9 +8,9 @@ export const twilioConfigured = () =>
 /** "(469) 555-0111", "469-555-0111", "+14695550111" -> "+14695550111". US numbers only; null if it isn't one. */
 export function toE164(raw: string | null | undefined): string | null {
   const digits = String(raw ?? "").replace(/\D/g, "");
-  if (digits.length === 10) return `+1${digits}`;
-  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
-  return null;
+  const ten = digits.length === 10 ? digits : digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : null;
+  // Area codes and exchanges never start with 0 or 1, so "+1 121-430-6160" is a typo that can never get a text.
+  return ten && /^[2-9]\d{2}[2-9]\d{6}$/.test(ten) ? `+1${ten}` : null;
 }
 /** The 10-digit form AutoDash uses for customer keys ("p-4695550111"). */
 export const tenDigits = (e164: string) => e164.replace(/\D/g, "").slice(-10);

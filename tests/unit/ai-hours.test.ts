@@ -86,3 +86,12 @@ test("what the AI reads: calendar marks, facts lines, and the weekly hours overr
   assert.equal(hoursFor(week, list, "2026-11-26", 3).closed, true);
   assert.equal(hoursFor(week, list, "2026-11-27", 4).open, "09:00");
 });
+
+test("quiet hours for texts we start: 9 PM to 8 AM Dallas time", async () => {
+  const { quietHoursNow } = await import("../../src/lib/ai/hours.ts");
+  assert.equal(quietHoursNow(at("2026-11-27T06:10:00Z"), TZ), true, "12:10 AM");
+  assert.equal(quietHoursNow(at("2026-11-27T13:59:00Z"), TZ), true, "7:59 AM");
+  assert.equal(quietHoursNow(at("2026-11-27T14:00:00Z"), TZ), false, "8:00 AM");
+  assert.equal(quietHoursNow(at("2026-11-27T02:59:00Z"), TZ), false, "8:59 PM");
+  assert.equal(quietHoursNow(at("2026-11-27T03:00:00Z"), TZ), true, "9:00 PM");
+});

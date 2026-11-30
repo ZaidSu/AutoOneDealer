@@ -67,3 +67,40 @@ test("the shared rules say how to handle hold requests and private info", () => 
   assert.match(DEPOSIT_RULES, /around \$500, for 1 to 2 weeks/);
   assert.match(DEPOSIT_RULES, /PRIVATE INFO:/);
 });
+
+// Real replies from November 2026 that should have waited for a person.
+test("risky: what the AI really sent that only a person can promise", () => {
+  const held: [string, string?][] = [
+    ["We can work with that, but the down payment really depends on your credit application and what the lenders approve."],
+    ["We work with all types of credit, including no credit history. We can't guarantee an approval, but a co-signer is always a great backup option."],
+    ["We work with all types of credit! Down payment depends on your credit application."],
+    ["Give us a call so our team can walk through your options and see what we can make work for you."],
+    ["You're all set—you already filled out your credit application at 12:08, so our team is reviewing it right now."],
+    ["Got it—let me have a team member check on that for you right now. They'll call you back shortly with an update on your application."],
+    ["We're absolutely fine with you having your mechanic inspect it. Just give us a call before you head to your mechanic's place."],
+    ["How about we get you in today after 9 AM to see it and have a mechanic look it over if you'd like?"],
+    ["We offer various warranties on our vehicles. A team member will go over all the details."],
+    ["I've passed your request for the Carfax report to our team, and they'll send it over as soon as we open tomorrow morning at 9 AM."],
+    ["Good to hear, Jewel! A team member will review it and reach out to you tomorrow morning at 9 AM to go over your options."],
+    ["The price you saw is our best price at $9,995 with 111,000 miles."],
+    ["We also accept trade-ins and can help with payoffs. Give us a call."],
+    ["We've got it listed at $24,995 with 84k miles—great condition for the price."],
+    ["Yes, we can go over the title details with you when you come by.", "This truck es clean title"],
+    ["Generally you'll need a valid driver's license, proof of income (recent pay stubs), and proof of auto insurance.", "What do i need to finance"],
+  ];
+  for (const [t, asked] of held) assert.ok(riskyPromise(t, asked), t);
+});
+
+test("not risky: the everyday answers keep going out on their own", () => {
+  const fine: [string, string?][] = [
+    ["Down payment depends on your credit application. Fill out our credit app at autoonemotorstx.com/finance or call us and our team can give you exact numbers."],
+    ["A salesperson will confirm availability right away. We're open Monday through Saturday, 9 AM to 7 PM."],
+    ["I can't speak to the condition or history details, but our team can walk you through everything when you come by."],
+    ["The vehicle is $12,995. Tax, title, and license get added on top of that."],
+    ["I don't have the title status in front of me, so I won't guess. A team member will text you the answer.", "is it a clean title?"],
+    ["Sounds good! We've got you down for Monday, Nov 16 at 12:00 PM to see the Camaro SS. See you then!"],
+    ["When you visit, please bring a copy of your driver's license, one reference, proof of insurance, and proof of residence.", "Customer should bring: Copy of Driver's License, References (1), Proof of Insurance, Proof of Residence"],
+    ["We partner with lenders to offer financing options. You can fill out our online credit application at autoonemotorstx.com/finance."],
+  ];
+  for (const [t, asked] of fine) assert.equal(riskyPromise(t, asked), null, t);
+});

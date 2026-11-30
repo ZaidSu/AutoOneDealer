@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { aiDraftTextAction, discardTextDraftAction, sendTextAction, sendTextDraftAction } from "@/app/actions";
 import type { TextMessage } from "@/lib/sms";
+import { useLivePoll } from "@/components/ui/useLivePoll";
 
-type Data = { configured: boolean; ai: boolean; phone: string | null; optedOut: boolean; messages: TextMessage[] };
+type Data = { configured: boolean; ai: boolean; phone: string | null; rawPhone?: string | null; optedOut: boolean; messages: TextMessage[]; v?: string };
 const time = (ms: number) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 
 export default function TextThread({ customerKey, firstName, className, tall }: { customerKey: string; firstName: string | null; className?: string; tall?: boolean }) {
@@ -18,23 +19,27 @@ export default function TextThread({ customerKey, firstName, className, tall }: 
   const bottom = useRef<HTMLDivElement>(null);
   const loading = useRef(false);
 
-  const load = useCallback(async () => {
+  const known = useRef<{ v: string; p: string } | null>(null);
+  // `full`: after sending or discarding, always download the conversation again.
+  const load = useCallback(async (full = false) => {
     if (loading.current) return; // don't stack up requests if one is still running
     loading.current = true;
     try {
-      const r = await fetch(`/api/customers/${encodeURIComponent(customerKey)}/texts`, { cache: "no-store" });
+      const k = !full && known.current ? `?v=${encodeURIComponent(known.current.v)}&p=${encodeURIComponent(known.current.p)}` : "";
+      const r = await fetch(`/api/customers/${encodeURIComponent(customerKey)}/texts${k}`, { cache: "no-store" });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "Couldn't load texts");
-      setData(await r.json());
+      const json = await r.json();
+      if (!json.same) {
+        setData(json);
+        known.current = json.v ? { v: json.v, p: json.rawPhone ?? "" } : null;
+      }
       setLoadError("");
     } catch (e) { setLoadError(e instanceof Error ? e.message : "Couldn't load texts"); }
     finally { loading.current = false; }
   }, [customerKey]);
-  // New texts show up on their own: check every 15 seconds while the page is open and visible.
-  useEffect(() => {
-    load();
-    const t = setInterval(() => document.visibilityState === "visible" && load(), 8000);
-    return () => clearInterval(t);
-  }, [load]);
+  // New texts show up on their own: a tiny "anything new?" check every 8 seconds while someone is using the page.
+  useEffect(() => { known.current = null; load(true); }, [load]);
+  useLivePoll(() => void load(), 8000);
 
   const messages = data?.messages ?? [];
   const sent = messages.filter((m) => m.status !== "draft");
@@ -46,10 +51,10 @@ export default function TextThread({ customerKey, firstName, className, tall }: 
     const r = await fn();
     setMsg(r.ok ? (r.message && r.message !== "Sent." ? { ok: true, text: r.message } : null) : { ok: false, text: r.error ?? "Something went wrong." });
     if (r.ok) after?.();
-    await load();
+    await load(true);
   });
 
-  const blocked = !data?.configured ? "Texting isn't set up yet." : !data.phone ? "This customer has no phone number that can get texts." : data.optedOut ? `${firstName ?? "This customer"} replied STOP, so they can't be texted unless they reply START.` : "";
+  const blocked = !data?.configured ? "Texting isn't set up yet." : !data.phone ? (data.rawPhone ? `The phone number on file (${data.rawPhone}) can't get texts: it looks mistyped (US area codes never start with 0 or 1). Check it with the customer.` : "This customer has no phone number that can get texts.") : data.optedOut ? `${firstName ?? "This customer"} replied STOP, so they can't be texted unless they reply START.` : "";
 
   return (
     <section id="texts" aria-labelledby="texts-title" className={className ?? "panel mt-6 overflow-hidden"}>
@@ -96,6 +101,7 @@ export default function TextThread({ customerKey, firstName, className, tall }: 
       {draft && draftText !== null && (
         <div className="border-t border-line bg-[#fff8ec] px-5 py-4">
           <p className="text-sm font-semibold">AI reply waiting for you <span className="font-normal text-muted">(change anything, then send)</span></p>
+          {draft.error && <p className="mt-1 text-sm font-medium text-signal">{draft.error.startsWith("held: ") ? `Not sent by itself because it ${draft.error.slice(6)}. Check it before sending.` : `Last try: ${draft.error}`}</p>}
           <textarea className="input mt-2" rows={3} value={draftText} onChange={(e) => setDraftText(e.target.value)} aria-label="AI reply" />
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className="btn btn-red" disabled={pending || Boolean(blocked)} onClick={() => run(() => sendTextDraftAction(draft.id, customerKey, draftText))}>

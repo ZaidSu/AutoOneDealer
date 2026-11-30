@@ -139,7 +139,8 @@ function Check({ ok, good, bad, action }: { ok: boolean; good: string; bad: stri
 function Draft({ reply, canSend, onDone }: { reply: AiReply; canSend: boolean; onDone: (r: AiReply) => void }) {
   const [subject, setSubject] = useState(reply.subject);
   const [body, setBody] = useState(reply.body);
-  const [msg, setMsg] = useState<Msg>(reply.error ? { ok: false, text: `Last try: ${reply.error}` } : null);
+  // "Waiting for a person to check: ..." is why the AI didn't send it by itself, not an error.
+  const [msg, setMsg] = useState<Msg>(reply.error ? { ok: false, text: reply.error.startsWith("Waiting for a person") ? `${reply.error}. Read it, fix anything that isn't right, then send.` : `Last try: ${reply.error}` } : null);
   const [pending, start] = useTransition();
 
   const send = () => start(async () => {

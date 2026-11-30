@@ -16,6 +16,8 @@ import { calendarTable, stamp } from "@/lib/ai/calendar";
 import { dayKey } from "@/lib/utils/time";
 import { channelOn } from "@/lib/ai/switches";
 import { actOnConversation } from "@/lib/ai/conversation-actions";
+import { guardReply, isBlankText, isReaction, OUTPUT_RULE } from "@/lib/ai/reply-guard";
+import { quietHoursNow } from "@/lib/ai/hours";
 import { availabilityNote } from "@/lib/inventory";
 import { keywordFor } from "./keywords";
 import { cleanDays, cleanFollowupMessage, FOLLOWUP_WINDOW_DAYS, followupState, renderFollowupMessage, type FollowupState } from "./followup-rules";
@@ -76,9 +78,23 @@ export async function threadFor(customerKey: string, phone: string | null): Prom
   const sql = await readyDb();
   if (!sql) return [];
   const e164 = toE164(phone);
+  // The newest 300 (a very long conversation used to show its oldest 300 and miss the latest texts), shown oldest first.
   const rows = await sql`select * from sms_messages where status <> 'discarded' and (customer_key = ${customerKey} ${e164 ? sql`or phone = ${e164}` : sql``})
-    order by coalesce(sent_at, created_at) asc limit 300`;
-  return rows.map(toMessage);
+    order by coalesce(sent_at, created_at) desc limit 300`;
+  return rows.map(toMessage).reverse();
+}
+
+/** A tiny fingerprint of a conversation: it changes when a text arrives, is sent, delivered, fails, or a draft comes or goes.
+ *  The open conversation asks for this every few seconds and downloads the whole thread only when it changed. */
+export async function threadVersion(customerKey: string, phone: string | null): Promise<string> {
+  const sql = await readyDb();
+  if (!sql) return "";
+  const e164 = toE164(phone);
+  const [r] = await sql`select count(*)::int as n, coalesce(max(id), 0)::text as m,
+      count(*) filter (where status = 'delivered')::int as d, count(*) filter (where status = 'failed')::int as f,
+      count(*) filter (where status = 'draft')::int as w, count(*) filter (where status in ('sending', 'queued', 'sent'))::int as s
+    from sms_messages where status <> 'discarded' and (customer_key = ${customerKey} ${e164 ? sql`or phone = ${e164}` : sql``})`;
+  return `${r.n}.${r.m}.${r.d}.${r.f}.${r.w}.${r.s}`;
 }
 
 export type Conversation = { customerKey: string | null; phone: string; name: string | null; last: TextMessage; waiting: boolean; unread: boolean };
@@ -117,10 +133,11 @@ export async function sendText(opts: { customerKey: string | null; phone: string
   if (!sql) return { ok: false, error: "The database isn't connected." };
   if (!twilioConfigured()) return { ok: false, error: "Texting isn't set up yet. Add the TWILIO_ settings in Vercel." };
   const e164 = toE164(opts.phone);
-  if (!e164) return { ok: false, error: "That isn't a US phone number that can get texts." };
+  if (!e164) return { ok: false, error: "This phone number can't get texts. It looks mistyped (US area codes never start with 0 or 1), so check it with the customer." };
   if (await isOptedOut(e164)) return { ok: false, error: "This customer replied STOP. They can't be texted unless they reply START." };
   let body = opts.body.trim().slice(0, 1200);
   if (body.length < 2) return { ok: false, error: "Write a message first." };
+  if (/\bfile:\/\/|\b[a-z]:\\(?:users|documents)/i.test(body)) return { ok: false, error: "That link points to a file on your own computer, so the customer can't open it. Paste a web link instead (for a Carfax, use the link from carfax.com)." };
   const [earlier] = await sql`select 1 from sms_messages where phone = ${e164} and direction = 'out' and status in ('sent', 'delivered', 'queued') limit 1`;
   const [theyFirst] = earlier ? [undefined] : await sql`select 1 from sms_messages where phone = ${e164} and direction = 'in' limit 1`;
   // A customer who texted us first already knows who we are, so no business name in front. A text we start says who it is from.
@@ -205,6 +222,12 @@ export async function aiReplyToText(customerKey: string | null, phone: string, {
   if (!force && last.direction === "in") {
     const before = thread.slice(0, -1).reverse().find((m) => m.direction !== "in");
     if (staySilentAfter(last.body, before?.body)) return "skipped";
+    // A "Liked …" reaction is not a message, and a text with no words is usually a picture the AI can't see: a person answers it.
+    if (isReaction(last.body)) return "skipped";
+    if (isBlankText(last.body)) {
+      if (customerKey) await logActivity(customerKey, "note", "Sent a picture or a text with no words: the AI left it for the team", null).catch(() => undefined);
+      return "skipped";
+    }
   }
 
   const [customer] = customerKey ? await sql`select * from customers where key = ${customerKey}` : [];
@@ -225,7 +248,8 @@ export async function aiReplyToText(customerKey: string | null, phone: string, {
 ${DEPOSIT_RULES}
 ${shippingRule(info.shippingPerMile)}
 ${CONVERSATION_RULES}
-- Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, its closed-hours rules come first: never push a call or a visit right now, and say the team will follow up when we open. Reply with only the text message itself.`;
+- Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, its closed-hours rules come first: never push a call or a visit right now, and say the team will follow up when we open.
+${OUTPUT_RULE}`;
   const stillForSale = await availabilityNote(customer?.last_vehicle, { phone: info.phone });
   const prompt = `NOW: ${now} (Dallas time)
 CALENDAR (use these dates):
@@ -246,8 +270,9 @@ TEXT CONVERSATION (oldest first):
 ${thread.map(line).join("\n")}
 
 Write the dealership's next text.`;
-  const reply = (await askClaude({ system, prompt, maxTokens: 300 })).replace(/^["']|["']$/g, "").trim().slice(0, 600);
-  if (reply.length < 2 || isNoReply(reply)) return "skipped"; // nothing left to say (the customer said goodbye)
+  const guarded = guardReply(await askClaude({ system, prompt, maxTokens: 300 }), { dealerName: dealership.name });
+  const reply = guarded.text.slice(0, 600);
+  if (guarded.noReply || reply.length < 2 || isNoReply(reply)) return "skipped"; // nothing left to say (the customer said goodbye)
 
   // If they agreed to a visit time or asked for a sales rep, book it / alert the dealership (never blocks the reply).
   await actOnConversation({
@@ -258,8 +283,12 @@ Write the dealership's next text.`;
   // One waiting draft per conversation: a newer customer text replaces the older draft.
   await sql`update sms_messages set status = 'discarded' where phone = ${e164} and status = 'draft'`;
   const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai) values (${customerKey}, ${e164}, 'out', ${reply}, 'draft', true) returning id`;
-  const risk = riskyPromise(reply);
-  if (risk) trace("sms", `AI reply held for the team (${risk})`);
+  const risk = riskyPromise(reply, last.direction === "in" ? last.body : "") ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
+  if (risk) {
+    trace("sms", `AI reply held for the team (${risk})`);
+    await sql`update sms_messages set error = ${`held: ${risk}`} where id = ${Number(draft.id)}`.catch(() => undefined);
+    if (customerKey) await logActivity(customerKey, "note", `AI reply waiting for a person to check (${risk})`, null).catch(() => undefined);
+  }
   if (!risk && (await getAutoText()) && (await aiHoursOpen())) {
     // Take a moment to "type", like a person would. If staff handled the draft meanwhile, or the customer texted again, don't send.
     const wait = force ? 0 : typingDelayMs(reply, info.typingSpeed);
@@ -286,6 +315,7 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
   if (!(await getTextNewLeads())) return { ...none, waiting: "Texting new leads is switched off." };
   if (!(await channelOn("text"))) return { ...none, waiting: "AI texts are switched off." };
   if (!(await aiHoursOpen())) return { ...none, waiting: "Outside AI hours." };
+  if (quietHoursNow(new Date(), dealership.timeZone)) return { ...none, waiting: "Quiet hours: first texts go out from 8 AM to 9 PM." };
   const sql = await readyDb();
   if (!sql) return { ...none, waiting: "The database isn't connected." };
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
@@ -308,10 +338,11 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
     const firstName = String(lead.name ?? "").trim().split(/\s+/)[0] || null;
     const system = `You write the first text to someone who just sent ${dealership.name}, a used car dealership in the Dallas area, an inquiry about a car. Write like a friendly salesperson texting:
 - 1 to 2 short sentences, under 240 characters. No markdown, no lists, no emojis. Use their first name if you have it and name the car they asked about if you have it.
-- Say you got their inquiry and ask one easy question (what they'd like to know, or when they could come see it). Don't claim to be a person: you write for the dealership team.
+- Say you got their inquiry and ask one easy question (what they'd like to know, or when they could come see it). Don't claim to be a person: you write for the dealership team. Never start with "Great question", "Great news" or "Good news".
 - Never make up prices, financing approvals or rates. For availability use the CARS ON OUR LOT list below; if they asked something you can't answer, say the team will confirm. Don't include the dealership name or an opt-out line, those are added automatically.
 ${DEPOSIT_RULES}
-- Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, don't suggest calling now. If they wrote in Spanish, reply in Spanish. Reply with only the text message itself.`;
+- Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, don't suggest calling now. If they wrote in Spanish, reply in Spanish.
+${OUTPUT_RULE}`;
     const stillForSale = await availabilityNote(lead.vehicle as string | null, { vin: lead.vin as string | null, stock: lead.stock as string | null, phone: info.phone });
     const prompt = `DEALERSHIP: ${dealership.name}. Phone: ${info.phone || "not given"}. Hours/other details: ${info.notes || "none"}
 ${hoursBlock(info)}
@@ -321,17 +352,20 @@ THEIR MESSAGE: ${String(lead.comments ?? "").slice(0, 600) || "(no message, just
 
 Write the first text.`;
     let reply = "";
+    let held: string | null = null;
     try {
-      reply = (await askClaude({ system, prompt, maxTokens: 200 })).replace(/^["']|["']$/g, "").trim().slice(0, 400);
+      const g = guardReply(await askClaude({ system, prompt, maxTokens: 200 }), { dealerName: dealership.name });
+      reply = g.text.slice(0, 400);
+      held = riskyPromise(reply, String(lead.comments ?? "")) ?? (g.leaked ? "contained the AI's own notes, which were cut out" : null);
     } catch (error) {
       console.error("[autodash:sms] couldn't write a first text to a lead:", error instanceof Error ? error.message : error);
       break; // tried again on the next check; the lead isn't marked
     }
     await done();
     if (reply.length < 2) { out.skipped++; continue; }
-    const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai) values (${key}, ${e164}, 'out', ${reply}, 'draft', true) returning id`;
-    if (key) await logActivity(key, "text", "AI wrote a first text to this new lead", null).catch(() => undefined);
-    if (autoText) {
+    const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai, error) values (${key}, ${e164}, 'out', ${reply}, 'draft', true, ${held ? `held: ${held}` : null}) returning id`;
+    if (key) await logActivity(key, "text", held ? `AI wrote a first text, waiting for a person to check (${held})` : "AI wrote a first text to this new lead", null).catch(() => undefined);
+    if (autoText && !held) {
       const sent = await sendText({ customerKey: key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
       trace("sms", `new-lead text ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
       if (sent.ok) out.sent++; else out.drafted++;
@@ -359,6 +393,7 @@ export async function sendPurchaseFollowups({ max = 3 } = {}): Promise<{ drafted
   if (!twilioConfigured()) return { ...none, waiting: "Twilio isn't connected yet." };
   if (!aiConfigured()) return { ...none, waiting: "The AI key isn't set up." };
   if (!(await aiHoursOpen())) return { ...none, waiting: "Outside AI hours." };
+  if (quietHoursNow(new Date(), dealership.timeZone)) return { ...none, waiting: "Quiet hours: check-in texts go out from 8 AM to 9 PM." };
   if (!(await channelOn("text"))) return { ...none, waiting: "AI texts are switched off." };
   const settings = await getPurchaseFollowup();
   if (!settings.on) return { ...none, waiting: "Purchase follow-ups are switched off." };
@@ -399,7 +434,8 @@ export async function sendPurchaseFollowups({ max = 3 } = {}): Promise<{ drafted
 - Then, in the same text, politely ask if they'd be willing to leave a quick Google review of their experience. ${reviewUrl ? `Include this review link exactly as written: ${reviewUrl}` : "You were not given a review link, so do not make up or include any link; just ask them to leave a Google review."}
 - Use their first name if you have it. Name the car only if you were given it. Don't claim to be a person: you're writing for the dealership team.
 - Never promise repairs, refunds, warranty coverage, prices or anything not in the facts. Don't try to sell anything. Keep the review ask gentle and brief.
-- Follow the dealership's instructions below. Reply with only the text message itself.`;
+- Follow the dealership's instructions below.
+${OUTPUT_RULE}`;
     const prompt = `DEALERSHIP: ${dealership.name}. Phone: ${info.phone || "not given"}. Address: ${info.address || "not given"}.
 INSTRUCTIONS FROM THE DEALERSHIP: ${training.instructions || "none"}
 CUSTOMER: ${firstName ?? "name unknown"}. Bought: ${car ?? "a car (model not recorded)"} on ${boughtOn}.
@@ -407,7 +443,10 @@ CUSTOMER: ${firstName ?? "name unknown"}. Bought: ${car ?? "a car (model not rec
 Write the check-in text and review request.`;
     let reply = custom;
     try {
-      if (!reply) reply = (await askClaude({ system, prompt, maxTokens: 250 })).replace(/^["']|["']$/g, "").trim().slice(0, 500);
+      if (!reply) {
+        const g = guardReply(await askClaude({ system, prompt, maxTokens: 250 }), { dealerName: dealership.name });
+        reply = g.leaked ? "" : g.text.slice(0, 500); // a check-in that needed cutting is written again on the next check
+      }
     } catch (error) {
       console.error("[autodash:sms] couldn't write a purchase follow-up:", error instanceof Error ? error.message : error);
       break; // tried again on the next check; the customer isn't marked

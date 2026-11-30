@@ -127,6 +127,18 @@ refreshes itself after new texts.
 - Delivery reports arrive at `/api/sms/status`. Both check Twilio's signature.
 - Code: `src/lib/sms/`, table `sms_messages` and `sms_optouts`. Texts deliver only after A2P 10DLC approval.
 
+### The AI's safety net (texts and emails)
+
+Everything the AI writes passes two checks before a customer can see it, even with automatic sending on:
+- `src/lib/ai/reply-guard.ts` keeps only the words meant for the customer (the AI writes them between `<text>` tags) and
+  cuts out its own notes ("Here's the text:", "No text needed…", a note then `---`). Notes about not replying become no
+  message. If anything had to be cut, the reply waits as a draft.
+- `riskyPromise` in `src/lib/ai/status-rules.ts` holds replies that promise what only a person can: holds, approvals,
+  "we work with all types of credit", application status, set times for the team, mechanics/off-lot, warranties, best
+  price, payoffs, condition claims, a "yes" to a title question, paperwork lists. Held drafts show the reason.
+- Reactions ("Liked …") and texts with no words (pictures) get no AI reply. Texts we start (first texts, check-ins) only
+  go out 8 AM to 9 PM Dallas time. Numbers whose area code starts with 0 or 1 are treated as mistyped and never texted.
+
 ## Billing
 
 **Billing** (sidebar, owner and developer only) shows this month's bill line by line (plan, one-time setup fee on the

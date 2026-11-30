@@ -84,7 +84,7 @@ A customer has put a deposit on this car, so it is spoken for. Do NOT say it is 
   if (result.status === "available") {
     return `LIVE INVENTORY CHECK (from our website inventory, just now)
 RESULT: AVAILABLE. ${result.exact ? "This car" : "A car like this"} is listed for sale on our website right now: ${describeListing(result.match, ct)}.
-You may say it is available, share that link, and answer questions about its price and mileage from it. Invite them to come see it soon, since cars sell quickly.`;
+You may say it is available, share that link, and answer questions about its price and mileage from it. Invite them to come see it.`;
   }
   if (result.status === "maybe_sold") {
     const similar = result.similar.length ? `\nSimilar cars that ARE listed right now (offer these, with their links):\n${result.similar.map((l) => `- ${describeListing(l, ct)}`).join("\n")}` : "";

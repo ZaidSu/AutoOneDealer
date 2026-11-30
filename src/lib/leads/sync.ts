@@ -46,6 +46,9 @@ async function tryLock(): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** An applicant "name" that is really a piece of the email (the repair below looks for these, and must never accept one as fixed). */
+const BAD_NAME = /^(vehicle information|finance application|you have a new|year\s*:|make\s*:)/i;
+
 export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {}): Promise<SyncState | { busy: true }> {
   const sql = await sqlFor();
   if (!sql) return { busy: true };
@@ -140,7 +143,7 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
         if (Date.now() >= deadline - 2000) break;
         try {
           const lead = await readLead(gmail, row.message_id);
-          const goodName = Boolean(lead?.name) && !/^(vehicle information|finance application)/i.test(lead!.name!);
+          const goodName = Boolean(lead?.name) && !BAD_NAME.test(lead!.name!); // the same test the query above uses, so a "fixed" row really leaves the list
           const useful = row.kind === "application" ? goodName : Boolean(lead?.vehicle);
           if (lead && useful) {
             await sql`update leads set name = ${goodName ? lead.name : null}, phone = coalesce(${lead.phone}, phone), email = coalesce(${lead.email}, email),
@@ -148,7 +151,7 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
               where message_id = ${row.message_id}`;
             fixed++;
           } else {
-            gaveUp = [...gaveUp, row.message_id].slice(-400);
+            gaveUp = [...gaveUp, row.message_id].slice(-3000);
             gaveUpChanged = true;
           }
         } catch (error) {
@@ -159,10 +162,13 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
         await sql`insert into app_settings (key, value) values ('lead_repair_gave_up', ${JSON.stringify(gaveUp)})
           on conflict (key) do update set value = excluded.value, updated_at = now()`.catch(() => undefined);
       }
-      if (fixed) {
+      // Rebuilding every customer reads the whole leads table, so it runs at most once an hour, never on every 5-minute run.
+      const [lastRebuild] = fixed ? await sql`select value from app_settings where key = 'customers_rebuilt_at'` : [];
+      if (fixed && Date.now() - Number(lastRebuild?.value ?? 0) > 3_600_000) {
+        await sql`insert into app_settings (key, value) values ('customers_rebuilt_at', ${String(Date.now())}) on conflict (key) do update set value = excluded.value`.catch(() => undefined);
         await rebuildCustomers(sql).catch((e) => console.error("Customer rebuild after lead repair failed:", e instanceof Error ? e.message : e));
-        console.log(`Repaired ${fixed} lead(s) (applicant name or car).`);
       }
+      if (fixed) console.log(`Repaired ${fixed} lead(s) (applicant name or car).`);
     }
 
     // 2. First-time import of the last 12 months, one page at a time, continuing where the last run stopped.
