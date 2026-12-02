@@ -1,11 +1,13 @@
 "use client";
 // The guided tour: dims the screen, lights up one part of the app at a time, and explains it in a small card with Back / Next.
 // Started from the account menu or the Home page (the TOUR_EVENT), or with ?tour=1 in the address.
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOUR, TOUR_DONE_KEY, TOUR_EVENT } from "@/lib/tour";
 
 type Box = { top: number; left: number; width: number; height: number };
 const PAD = 6;
+const STEP_KEY = "autodash:tour-step";
 
 export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => void }) {
   const [step, setStep] = useState<number | null>(null);
@@ -14,6 +16,7 @@ export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => 
   const [vh, setVh] = useState(800);
   const card = useRef<HTMLDivElement>(null);
   const [cardH, setCardH] = useState(220);
+  const router = useRouter();
 
   const close = useCallback(() => {
     setStep(null);
@@ -24,35 +27,59 @@ export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => 
   useEffect(() => {
     const start = () => setStep(0);
     window.addEventListener(TOUR_EVENT, start);
+    // Picks up where it was if the page reloaded in the middle of the tour.
+    let saved: number | null = null;
+    try { const v = sessionStorage.getItem(STEP_KEY); saved = v === null ? null : Number(v); } catch { /* fine */ }
     if (new URLSearchParams(window.location.search).get("tour") === "1") start();
+    else if (saved !== null && Number.isInteger(saved) && saved >= 0 && saved < TOUR.length) setStep(saved);
     return () => window.removeEventListener(TOUR_EVENT, start);
   }, []);
+  useEffect(() => {
+    try { if (step === null) sessionStorage.removeItem(STEP_KEY); else sessionStorage.setItem(STEP_KEY, String(step)); } catch { /* fine */ }
+  }, [step]);
 
-  // Find where the current stop is on screen (and keep following it if the window is resized or the menu scrolls).
-  useLayoutEffect(() => {
+  // Open the stop's page if it's on another one, wait for the part to appear (pages load their data first), bring it into view,
+  // then keep following it if the window is resized or something scrolls.
+  useEffect(() => {
     if (step === null) return;
     const stop = TOUR[step];
     const small = window.innerWidth < 1024;
     setMenuOpen(Boolean(small && stop.inMenu));
+    if (stop.page && window.location.pathname !== stop.page) router.push(stop.page);
     let raf = 0;
+    let found: HTMLElement | null = null;
+    const find = () => stop.target
+      ? [...document.querySelectorAll<HTMLElement>(`[data-tour="${CSS.escape(stop.target)}"]`)].find((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0) ?? null
+      : null;
     const measure = () => {
       setVw(window.innerWidth); setVh(window.innerHeight);
-      if (!stop.target) { setBox(null); return; }
-      const el = [...document.querySelectorAll<HTMLElement>(`[data-tour="${CSS.escape(stop.target)}"]`)].find((e) => e.offsetParent !== null || e.getClientRects().length > 0);
-      const r = el?.getBoundingClientRect();
-      setBox(r && r.width > 0 ? { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 } : null);
+      const r = found?.isConnected ? found.getBoundingClientRect() : null;
+      if (!r) { setBox(null); return; }
+      // A tall part (a long list) is lit up only where it is on screen.
+      const top = Math.max(r.top - PAD, 52), bottom = Math.min(r.bottom + PAD, window.innerHeight - 6);
+      setBox(bottom - top > 20 ? { top, left: r.left - PAD, width: r.width + PAD * 2, height: bottom - top } : null);
     };
-    // Bring it into view first (menu items low in the sidebar), then measure once the menu has slid open.
-    const t = setTimeout(() => {
-      const el = stop.target ? document.querySelector<HTMLElement>(`[data-tour="${CSS.escape(stop.target)}"]`) : null;
-      el?.scrollIntoView({ block: "nearest" });
-      measure();
-    }, small && stop.inMenu ? 260 : 30);
+    setBox(null);
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      found = find();
+      if (found) {
+        found.scrollIntoView({ block: stop.inMenu ? "nearest" : found.offsetHeight > window.innerHeight * 0.6 ? "start" : "center" });
+        timer = setTimeout(measure, 60);
+        return;
+      }
+      // Still loading: keep looking for a while. Already on the page but hidden (a button phones don't show): don't wait.
+      const hidden = stop.target ? document.querySelector(`[data-tour="${CSS.escape(stop.target)}"]`) : null;
+      if (stop.target && !hidden && Date.now() - started < 9000) { timer = setTimeout(look, 150); return; }
+      measure(); // not on this screen (or no target): the card sits in the middle
+    };
+    timer = setTimeout(look, small && stop.inMenu ? 260 : 40);
     const onMove = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); };
     window.addEventListener("resize", onMove);
     document.addEventListener("scroll", onMove, true);
-    return () => { clearTimeout(t); cancelAnimationFrame(raf); window.removeEventListener("resize", onMove); document.removeEventListener("scroll", onMove, true); };
-  }, [step, setMenuOpen]);
+    return () => { clearTimeout(timer); cancelAnimationFrame(raf); window.removeEventListener("resize", onMove); document.removeEventListener("scroll", onMove, true); };
+  }, [step, setMenuOpen, router]);
 
   useLayoutEffect(() => { if (card.current) setCardH(card.current.offsetHeight); }, [step, box]);
 
@@ -78,7 +105,8 @@ export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => 
   if (!box) pos = { top: Math.max(12, (vh - cardH) / 2), left: (vw - W) / 2 };
   else if (box.left + box.width + 16 + W <= vw - 12) pos = { top: Math.min(Math.max(12, box.top + box.height / 2 - cardH / 2), vh - cardH - 12), left: box.left + box.width + 16 };
   else if (box.top + box.height + 12 + cardH <= vh - 12) pos = { top: box.top + box.height + 12, left: Math.min(Math.max(12, box.left + box.width / 2 - W / 2), vw - W - 12) };
-  else pos = { top: Math.max(12, box.top - cardH - 12), left: Math.min(Math.max(12, box.left + box.width / 2 - W / 2), vw - W - 12) };
+  else if (box.top - cardH - 12 >= 52) pos = { top: box.top - cardH - 12, left: Math.min(Math.max(12, box.left + box.width / 2 - W / 2), vw - W - 12) };
+  else pos = { top: vh - cardH - 16, left: vw - W - 16 }; // a big part fills the screen: the card sits in the corner over it
 
   return (
     <div className="fixed inset-0 z-[60]" aria-live="polite">

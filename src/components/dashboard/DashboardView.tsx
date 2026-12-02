@@ -48,7 +48,7 @@ export default function DashboardView() {
         </div>
       )}
 
-      <section aria-label="Since last night" className="stat-strip mb-8 lg:grid-cols-4">
+      <section data-tour="dash-stats" aria-label="Since last night" className="stat-strip mb-8 lg:grid-cols-4">
         <Stat href="/leads?show=inquiry" value={counts?.leads} label="New leads" color="#1c7ed6" />
         <Stat href="/credit-applications" value={counts?.applications} label="Credit applications" color="#f08c00" />
         <Stat href="/appointments" value={appts.length} color="#0ca678" label={upcoming.length && upcoming.length !== appts.length ? `Appointments today, ${upcoming.length} still to come` : "Appointments today"} />
@@ -65,7 +65,7 @@ export default function DashboardView() {
         </Link>
       </section>
 
-      <section aria-labelledby="todo" className="panel mb-6">
+      <section data-tour="dash-todo" aria-labelledby="todo" className="panel mb-6">
         <div className="panel-head">
           <h2 id="todo">To do {(data.todo?.count ?? 0) > 0 && <span className="ml-1 rounded-full bg-signal px-2 py-0.5 align-middle text-xs font-semibold text-white">{data.todo!.count}</span>}</h2>
           <Link href="/todo" className="panel-link">See all</Link>
@@ -126,7 +126,7 @@ export default function DashboardView() {
           )}
         </section>
 
-        <section aria-labelledby="overnight" className="panel">
+        <section data-tour="dash-overnight" aria-labelledby="overnight" className="panel">
           <div className="panel-head">
             <h2 id="overnight">Since last night</h2>
             <Link href="/leads" className="panel-link">All leads</Link>

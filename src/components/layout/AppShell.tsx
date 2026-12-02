@@ -21,6 +21,7 @@ const NAV: (NavEntry | NavHeading)[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", tone: "#4c6ef5" },
   { href: "/todo", label: "To do", icon: "todo", tone: "#f03e3e" },
   { href: "/inventory", label: "Inventory", icon: "store", tone: "#15aabf" },
+  { href: "/deals", label: "Deals", icon: "board", tone: "#7048e8" },
   { heading: "People" },
   {
     id: "texts", label: "Texts", icon: "chat", tone: "#12b886", items: [
@@ -41,7 +42,6 @@ const NAV: (NavEntry | NavHeading)[] = [
   { href: "/customers", label: "Customers", icon: "customers", tone: "#1c7ed6" },
   { href: "/follow-ups", label: "Follow-ups", icon: "appointments", tone: "#fd7e14" },
   { heading: "Dealership" },
-  { href: "/deals", label: "Deals", icon: "board", tone: "#7048e8" },
   { href: "/sales", label: "Sales", icon: "credit", tone: "#e03131" },
   { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
   { href: "/analytics", label: "Analytics", icon: "analytics", tone: "#37b24d" },
@@ -109,7 +109,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
           <div data-tour="search" className="sm:hidden"><CommandSearch dark compact /></div>
           {me?.canPreview && <ViewAsMenu current={me.viewAs ?? null} />}
-          <button type="button" onClick={startTour} aria-label="Take the tour" title="Take the tour"
+          <button type="button" data-tour="tour" onClick={startTour} aria-label="Take the tour" title="Take the tour"
             className="hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-medium text-[#d9d8d7] ring-1 ring-white/20 hover:bg-white/10 hover:text-white md:flex">
             <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white/15 text-[12px] font-bold">?</span>Tour
           </button>

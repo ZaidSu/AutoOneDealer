@@ -49,7 +49,7 @@ export default function TodayView({ now, me, conversations, totals, appointments
   return (
     <div className="grid gap-6">
       {/* The numbers in one line */}
-      <section aria-label="Since 6 PM yesterday" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <section data-tour="home-figures" aria-label="Since 6 PM yesterday" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Figure value={totals.people} label="people the AI talked to" />
         <Figure value={totals.aiTexts} label={`AI text${totals.aiTexts === 1 ? "" : "s"} sent`} />
         <Figure value={totals.aiEmails} label={`AI email${totals.aiEmails === 1 ? "" : "s"} sent`} />
@@ -58,7 +58,7 @@ export default function TodayView({ now, me, conversations, totals, appointments
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         {/* AI contacted */}
-        <section aria-labelledby="ai-contacted" className="min-w-0">
+        <section data-tour="home-ai" aria-labelledby="ai-contacted" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="ai-contacted" className="section-title">AI contacted</h2>
@@ -120,7 +120,7 @@ export default function TodayView({ now, me, conversations, totals, appointments
         </section>
 
         {/* Upcoming appointments */}
-        <section aria-labelledby="upcoming" className="min-w-0">
+        <section data-tour="home-appts" aria-labelledby="upcoming" className="min-w-0">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <h2 id="upcoming" className="section-title">Upcoming appointments</h2>

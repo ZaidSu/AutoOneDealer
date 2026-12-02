@@ -24,15 +24,15 @@ export default function TodoList({ rows: initial }: { rows: TodoRow[] }) {
   const remove = (id: string) => { setRows((all) => all.filter((r) => r.id !== id)); router.refresh(); notifyChanged(); };
 
   if (rows.length === 0) {
-    return <p className="panel p-8 text-center text-lg text-muted">You&apos;re all caught up. Nothing needs you right now.</p>;
+    return <p data-tour="todo-first" className="panel p-8 text-center text-lg text-muted">You&apos;re all caught up. Nothing needs you right now.</p>;
   }
   return (
     <div className="grid gap-8">
-      {SECTIONS.map((section) => {
+      {SECTIONS.map((section, i) => {
         const items = rows.filter((r) => bucket(r.weight) === section.id);
         if (items.length === 0) return null;
         return (
-          <section key={section.id} aria-labelledby={`todo-${section.id}`}>
+          <section key={section.id} data-tour={SECTIONS.findIndex((s) => rows.some((r) => bucket(r.weight) === s.id)) === i ? "todo-first" : undefined} aria-labelledby={`todo-${section.id}`}>
             <h2 id={`todo-${section.id}`} className="text-lg font-semibold">{section.title} <span className="text-muted">{items.length}</span></h2>
             <p className="mb-3 text-sm text-muted">{section.note}</p>
             <ul className="panel divide-y divide-line">

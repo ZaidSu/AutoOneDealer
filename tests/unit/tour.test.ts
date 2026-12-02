@@ -9,8 +9,16 @@ test("every tour stop points at a real menu item or top bar control", () => {
   const links = new Set([...shell.matchAll(/href: "(\/[^"?#]*)"/g)].map((m) => m[1]));
   const groups = new Set([...shell.matchAll(/id: "([a-z]+)", label:/g)].map((m) => `group-${m[1]}`));
   const fixed = new Set([...shell.matchAll(/data-tour="([a-z]+)"/g)].map((m) => m[1]));
+  const pageFiles: Record<string, string> = { "/home": "src/components/today/TodayView.tsx", "/todo": "src/components/todo/TodoList.tsx", "/dashboard": "src/components/dashboard/DashboardView.tsx" };
   for (const stop of TOUR) {
     if (!stop.target) continue;
+    if (stop.page && stop.target !== "tour") {
+      const file = pageFiles[stop.page];
+      assert.ok(file, `tour stop "${stop.title}" opens ${stop.page}, which the test doesn't know`);
+      const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+      assert.ok(src.includes(`"${stop.target}"`), `tour stop "${stop.title}" points at ${stop.target}, which isn't on ${stop.page}`);
+      continue;
+    }
     assert.ok(links.has(stop.target) || groups.has(stop.target) || fixed.has(stop.target), `tour stop "${stop.title}" points at ${stop.target}, which isn't on screen`);
   }
   assert.equal(TOUR[0].target, null);
