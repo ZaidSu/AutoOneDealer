@@ -63,7 +63,7 @@ export default async function EmailPage({ params }: { params: Promise<{ id: stri
               </div>
             ))}
           </dl>
-          {lead.viewUrl && (lead.kind === "application" || lead.provider === "Edmunds CarCode") && (
+          {lead.viewUrl && (lead.kind === "application" || /carcode/i.test(lead.viewUrl)) && (
             <a href={lead.viewUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex h-10 items-center rounded-md bg-signal px-4 font-semibold text-white hover:bg-signal-dark">
               {lead.kind === "application" ? "Open full application" : "Answer in CarCode"}
             </a>

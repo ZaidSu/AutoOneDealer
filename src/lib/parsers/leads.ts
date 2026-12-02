@@ -41,7 +41,6 @@ const PROVIDERS: [RegExp, string][] = [
   [/carfax/i, "Carfax"],
   [/carsforsale/i, "CarsForSale"],
   [/cars\.com/i, "Cars.com"],
-  [/carcode/i, "Edmunds CarCode"],
   [/edmunds/i, "Edmunds"],
   [/cargurus/i, "CarGurus"],
   [/carzing/i, "CarZing"],
@@ -136,7 +135,11 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   const fromCarfax = /carfax/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject) && !/receipt|invoice|newsletter|webinar|unsubscribe/i.test(email.subject);
   // Edmunds CarCode: a shopper started a text chat from the website ("Respond to a New Shopper from Edmunds CarCode").
   const fromCarCode = /carcode\.com/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject);
-  const kind = leadKind(email.subject) ?? (fromCarfax || fromCarCode ? "inquiry" : null);
+  // Autotrader (Cox Automotive) shopper emails: their subjects often say "inquiry" or "message", not "lead".
+  const fromAutotrader = /autotrader\.com|coxautoinc\.com/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject)
+    && /inquir|shopper|message|interested|request|question|contact|quote|offer|appointment|availability/i.test(email.subject)
+    && !/receipt|invoice|statement|newsletter|webinar|report|performance|account|password|unsubscribe|billing|survey/i.test(email.subject);
+  const kind = leadKind(email.subject) ?? (fromCarfax || fromCarCode || fromAutotrader ? "inquiry" : null);
   if (!kind) return null;
   const provider = providerFor(email.from, email.subject);
   const lead = empty(kind, provider, typeFromSubject(email.subject, kind));
@@ -167,7 +170,7 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   const adfSource = containsAdf(email.text) ? email.text : email.html && containsAdf(htmlToText(email.html)) ? htmlToText(email.html) : null;
   if (adfSource) {
     const adf = parseAdf(adfSource);
-    if (fromCarCode) return { ...lead, ...adf, ...carCode(adf), provider: "Edmunds CarCode", type: "CarCode text chat" };
+    if (fromCarCode) return { ...lead, ...adf, ...carCode(adf), provider: "Edmunds", type: "CarCode text chat" };
     return {
       ...lead,
       ...adf,

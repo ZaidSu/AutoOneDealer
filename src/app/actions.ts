@@ -1170,23 +1170,41 @@ export async function undoSaleAction(customerKey: string): Promise<ActionResult>
   return { ok: true, message: back ? "Removed. The car is back on the lot and the customer is no longer marked as a buyer." : "Removed. The customer is no longer marked as a buyer." };
 }
 
-
-/** Analytics → Keep or drop?: what each lead source costs a month (blank or 0 = free / not set). */
-export async function saveSourceCostsAction(costs: Record<string, number | string>): Promise<ActionResult> {
+// ---- Allocations (Inventory -> Allocations): the board of car requests ----
+type AllocationForm = import("@/lib/allocations/rules").AllocationInput;
+export async function saveAllocationAction(id: number | null, input: AllocationForm): Promise<ActionResult & { item?: import("@/lib/allocations/rules").Allocation }> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  if (!can.editAiSettings(staff.role)) return fail("Only the owner or a manager can change what sources cost.");
-  const clean: Record<string, number> = {};
-  for (const [k, v] of Object.entries(costs ?? {}).slice(0, 60)) {
-    const n = Math.round(Number(String(v ?? "").replace(/[^\d.]/g, "")));
-    if (!k.trim() || !Number.isFinite(n) || n <= 0) continue;
-    if (n > 100_000) return fail(`${k}: that monthly cost looks too high.`);
-    clean[k.trim().slice(0, 80)] = n;
-  }
-  const { setSetting } = await import("@/lib/db/data");
-  try { await setSetting("source_costs", JSON.stringify(clean)); } catch { return NO_DB; }
-  const { dropCached } = await import("@/lib/utils/cache");
-  dropCached("sources:");
-  revalidatePath("/analytics");
-  return { ok: true, message: "Saved. The costs per lead and per sale are updated." };
+  const { cleanAllocation } = await import("@/lib/allocations/rules");
+  const checked = cleanAllocation(input ?? {}, { creating: !id });
+  if (!checked.ok) return fail(checked.error);
+  try {
+    const store = await import("@/lib/allocations/store");
+    const item = id ? await store.updateAllocation(Number(id), checked.value) : await store.createAllocation(checked.value, staff.name);
+    if (!item) return fail("That request was already deleted.");
+    revalidatePath("/allocations");
+    return { ok: true, message: id ? "Saved." : "Added.", item };
+  } catch { return NO_DB; }
+}
+
+export async function moveAllocationAction(id: number, section: string, beforeId: number | null, afterId: number | null): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  const { sectionOf } = await import("@/lib/allocations/rules");
+  try {
+    const moved = await (await import("@/lib/allocations/store")).moveAllocation(Number(id), sectionOf(section), beforeId === null ? null : Number(beforeId), afterId === null ? null : Number(afterId));
+    if (!moved) return fail("That request was already deleted.");
+    revalidatePath("/allocations");
+    return { ok: true };
+  } catch { return NO_DB; }
+}
+
+export async function deleteAllocationAction(id: number): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  try {
+    await (await import("@/lib/allocations/store")).deleteAllocation(Number(id));
+    revalidatePath("/allocations");
+    return { ok: true, message: "Deleted." };
+  } catch { return NO_DB; }
 }

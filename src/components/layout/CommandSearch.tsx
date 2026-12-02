@@ -7,7 +7,7 @@ import Icon from "./Icon";
 
 type Hit = { key: string; name: string | null; phone: string | null; email: string | null; vehicle: string | null; status: string };
 
-export default function CommandSearch() {
+export default function CommandSearch({ dark = false, compact = false }: { dark?: boolean; compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -46,12 +46,18 @@ export default function CommandSearch() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}
-        className="flex h-10 w-full max-w-md items-center gap-2 rounded-lg bg-white px-3 text-left text-muted ring-1 ring-line hover:text-ink">
-        <Icon name="search" />
+      {compact ? (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Find a customer" className="grid size-9 place-items-center rounded-full text-[#d9d8d7] hover:bg-white/10">
+          <Icon name="search" className="size-5" />
+        </button>
+      ) : <button type="button" onClick={() => setOpen(true)}
+        className={dark
+          ? "flex h-8 w-full items-center gap-2 rounded-full bg-white/[0.12] px-3 text-left text-[14px] text-[#d9d8d7] ring-1 ring-white/10 hover:bg-white/[0.18]"
+          : "flex h-10 w-full max-w-md items-center gap-2 rounded-lg bg-white px-3 text-left text-muted ring-1 ring-line hover:text-ink"}>
+        <Icon name="search" className="size-4" />
         <span className="flex-1 truncate">Find a customer</span>
-        <kbd className="hidden rounded border border-line px-1.5 text-xs sm:inline">Ctrl K</kbd>
-      </button>
+        <kbd className={`hidden rounded px-1.5 text-xs sm:inline ${dark ? "border border-white/20 text-[#bdbcbb]" : "border border-line"}`}>Ctrl K</kbd>
+      </button>}
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onClick={() => setOpen(false)}>
           <div role="dialog" aria-modal aria-label="Find a customer" className="card toast w-full max-w-xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>

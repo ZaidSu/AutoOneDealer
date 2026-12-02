@@ -166,7 +166,8 @@ test("Edmunds CarCode: a shopper's website text chat becomes a lead, with the li
   const lead = parseLead({ from: "no-reply@carcode.com", subject: "Respond to a New Shopper from Edmunds CarCode", text, html: "", mailbox: "txautoone@gmail.com" });
   assert.ok(lead);
   assert.equal(lead.kind, "inquiry");
-  assert.equal(lead.provider, "Edmunds CarCode");
+  assert.equal(lead.provider, "Edmunds", "CarCode counts as Edmunds");
+  assert.equal(lead.type, "CarCode text chat");
   assert.equal(lead.name, "Karen Epperson");
   assert.equal(lead.phone, "4693600815");
   assert.equal(lead.email, null, "CarCode's no-reply relay is not the shopper's email");

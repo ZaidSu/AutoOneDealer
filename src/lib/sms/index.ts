@@ -319,7 +319,7 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
     if (!e164 || (await isOptedOut(e164))) { await done(); out.skipped++; continue; }
     // A CarCode shopper is already texting with us inside CarCode; a second text from another number confuses them, and
     // CarCode asks dealers to check there for a STOP first. The team answers in CarCode.
-    if (/carcode/i.test(String(lead.provider ?? ""))) { await done(); out.skipped++; continue; }
+    if (/carcode/i.test(`${lead.type ?? ""} ${lead.view_url ?? ""}`)) { await done(); out.skipped++; continue; }
     const key = (lead.customer_key as string | null) ?? (await customerForPhone(e164));
     const [paused] = key ? await sql`select 1 from customers where key = ${key} and ai_paused` : [];
     // Someone we've already texted (or who texted us) is in a conversation, so no cold first text.

@@ -3,7 +3,7 @@ import { db, markReady, SCHEMA_VERSION, withTimeout } from "./index";
 import { LEADS_TABLE_SQL } from "./leads-sql";
 
 export const DEFAULT_SOURCES = [
-  "Cars.com", "CarsForSale", "CarGurus", "CarZing", "Carfax", "Edmunds", "Edmunds CarCode", "Autotrader", "Facebook", "OfferUp", "Hammer",
+  "Cars.com", "CarsForSale", "CarGurus", "CarZing", "Carfax", "Edmunds", "Autotrader", "Facebook", "OfferUp", "Hammer",
   "Google", "NCU (myncu.com)", "Auto Link / Credit Union of Texas", "Word of mouth", "Drive-by", "Repeat customer", "Other",
 ];
 export const DEFAULT_REPS = ["Zach", "Steve", "Abdul"];
@@ -247,6 +247,33 @@ alter table inventory add column if not exists deposit_at timestamptz;
 alter table inventory add column if not exists deposit_by text;
 -- v29: a sale can have a co-buyer; they are their own customer (so the AI follows up with both) tied to the main buyer
 alter table customers add column if not exists co_buyer_of text;
+-- v30: Edmunds CarCode leads are counted as Edmunds (one source, not two)
+update leads set provider = 'Edmunds' where provider = 'Edmunds CarCode';
+update customers set first_provider = 'Edmunds' where first_provider = 'Edmunds CarCode';
+update customers set heard_from = 'Edmunds' where heard_from = 'Edmunds CarCode';
+update customers set providers = array_replace(providers, 'Edmunds CarCode', 'Edmunds') where 'Edmunds CarCode' = any(providers);
+delete from sources where name = 'Edmunds CarCode';
+-- v30: allocation requests (Inventory -> Allocations): cars the team needs to get, move, or sort out
+create table if not exists allocations (
+  id bigserial primary key,
+  title text not null,
+  section text not null default 'customers',
+  priority text not null default 'medium',
+  category text,
+  units integer,
+  start_date date,
+  due_date date,
+  assignee_id integer references reps(id) on delete set null,
+  customer_key text,
+  notes text,
+  position double precision not null default 0,
+  done_at timestamptz,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists allocations_section on allocations (section, position);
+alter table allocations enable row level security;
 -- v28: AutoDash keeps no car photos (the list is model, price, mileage, VIN and date), so clear any saved before
 update inventory set image_url = null, images = '[]'::jsonb where image_url is not null or images <> '[]'::jsonb;
 -- v27: when a car was deleted (deleted cars are cleared 48 hours later) and the one-VIN-one-car cleanup

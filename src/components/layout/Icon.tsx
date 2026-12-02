@@ -21,7 +21,10 @@ const PATHS: Record<string, string> = {
   chevron: "M9 6l6 6-6 6",
   logout: "M15 4h4v16h-4M10 16l-4-4 4-4M6 12h10",
   home: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6",
-  sales: "M3 17h2l2-5h10l2 5h2M5 17v2h3v-2M16 17v2h3v-2M7 12l1.5-4h7L17 12",
+  board: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z",
+  plus: "M12 5v14M5 12h14",
+  menu: "M4 7h16M4 12h16M4 17h16",
+    sales: "M3 17h2l2-5h10l2 5h2M5 17v2h3v-2M16 17v2h3v-2M7 12l1.5-4h7L17 12",
 };
 
 export default function Icon({ name, className = "size-[18px]" }: { name: keyof typeof PATHS | string; className?: string }) {

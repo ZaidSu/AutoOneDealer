@@ -31,7 +31,7 @@ export default function LeadList({ leads }: { leads: Lead[] }) {
             </div>
             <div className="flex items-center gap-4 text-sm md:justify-end">
               <span className="whitespace-nowrap text-muted">{formatDateTime(lead.receivedAt)}</span>
-              {lead.viewUrl && (lead.kind === "application" || lead.provider === "Edmunds CarCode") && (
+              {lead.viewUrl && (lead.kind === "application" || /carcode/i.test(lead.viewUrl)) && (
                 <a className="whitespace-nowrap font-semibold text-signal hover:underline" href={lead.viewUrl} target="_blank" rel="noopener noreferrer">
                   {lead.kind === "application" ? "Full application" : "Answer in CarCode"}
                 </a>

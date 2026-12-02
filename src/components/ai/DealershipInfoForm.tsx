@@ -113,11 +113,11 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
       <section className="panel p-5">
         <h2 className="text-[17px] font-semibold">Carfax</h2>
         <p className="mt-1 text-sm text-muted">
-          When Carfax is set up, paste the link to a car&apos;s report here and put <span className="font-mono font-semibold text-ink">{"{VIN}"}</span> where the VIN goes. The AI then sends the right report when a customer asks for the Carfax.
+          When a customer asks for the Carfax, the AI sends that car&apos;s own Carfax page, found by its VIN. Left empty, it uses your Carfax Car Listings page for the car (carfax.com/vehicle/VIN, the same link Carfax puts in its leads). To use a different link, paste it here with <span className="font-mono font-semibold text-ink">{"{VIN}"}</span> where the VIN goes.
           Until then it says the team will send it. It always gives the full VIN when asked.
         </p>
         <label className="field mt-3">Carfax report link
-          <input className="input" disabled={!canEdit} value={info.carfaxLink ?? ""} onChange={(e) => { setInfo({ ...info, carfaxLink: e.target.value }); setResult(null); }} placeholder="https://www.carfax.com/…vin={VIN}" />
+          <input className="input" disabled={!canEdit} value={info.carfaxLink ?? ""} onChange={(e) => { setInfo({ ...info, carfaxLink: e.target.value }); setResult(null); }} placeholder="Empty = https://www.carfax.com/vehicle/{VIN}" />
         </label>
         {(info.carfaxLink ?? "").trim() && !(info.carfaxLink ?? "").includes("{VIN}") && <p role="alert" className="mt-1 text-sm text-signal">The link needs {"{VIN}"} in it, where the car&apos;s VIN goes.</p>}
       </section>

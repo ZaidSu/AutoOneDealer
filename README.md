@@ -164,6 +164,14 @@ included, past bills, and documents. The owner pays by card on Stripe's own page
 
 ## Features
 
+- **Home = "What's happening today"** (`/home`, the first page after sign-in, `src/lib/today.ts`): everyone the AI
+  texted or emailed since 6 PM yesterday (Dallas time), with "Needs you" for replies held for a person; click a
+  person to read and answer the texts and see the emails. Upcoming appointments for 7 days with the salesperson as a
+  label. Visits the AI books also text the alert phones (Dealership info).
+- **Inventory → Allocations** (`/allocations`, table `allocations`, `src/lib/allocations/`): a board like the
+  manager's Asana project. Columns Customers / Pending requests / In progress / Completed; each request has a
+  priority, vehicle category, units, start and due dates, an assignee (salesperson) and notes. Board (drag and
+  drop), List (with unit sums) and Dashboard views. "+ Create" in the top bar starts one from any page.
 - **Sign-in**: Google identity only (`openid email profile`), staff allowlist with roles (owner, manager,
   salesperson, developer). Without `REQUIRE_GOOGLE_SIGNIN=true` the login screen is open: username and
   password are not checked. Sessions last 30 days.

@@ -59,9 +59,12 @@ export async function availabilityNote(vehicle: string | null | undefined, opts:
   return [specific, lot].filter(Boolean).join("\n\n");
 }
 
-/** The dealership's Carfax link pattern (blank until Carfax is set up). */
+/** The car's page on Carfax Car Listings (the same link Carfax puts in its own leads): it shows the car with its Carfax report. */
+export const CARFAX_LISTING = "https://www.carfax.com/vehicle/{VIN}";
+
+/** The dealership's Carfax link pattern; Carfax Car Listings' own page for the car when none is set. */
 async function carfaxTemplate(): Promise<string> {
-  return (await getDealershipInfo().catch(() => null))?.carfaxLink ?? "";
+  return (await getDealershipInfo().catch(() => null))?.carfaxLink?.trim() || CARFAX_LISTING;
 }
 
 /** The list of cars on the lot (empty if the saved copy of the website is missing or too old). */

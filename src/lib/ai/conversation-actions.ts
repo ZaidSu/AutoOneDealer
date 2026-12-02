@@ -74,6 +74,23 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
             await logActivity(ctx.customerKey, "appointment", `AI booked a visit for ${when}${actions.booking.said ? ` (they wrote: "${actions.booking.said}")` : ""}`, "AI (automatic)").catch(() => undefined);
             trace("ai", `booked ${who} for ${actions.booking.date} ${actions.booking.time}`);
             out.booked = true;
+            // Important enough to reach a phone: the team gets a text about every visit the AI books (not on look-backs).
+            if (!opts.backfill && twilioConfigured()) {
+              const base = (process.env.APP_URL || "https://auto-one-dealer.vercel.app").replace(/\/$/, "");
+              const ph = phone10 ? ` (${phone10.replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3")})` : "";
+              const car = actions.booking.vehicle ?? ctx.vehicle;
+              const body = `AutoDash AI: ${who}${ph} booked a visit for ${when}${car ? ` to see the ${car}` : ""}. Assign a salesperson: ${base}/customers/${ctx.customerKey}`.slice(0, 480);
+              for (const n of repAlertNumbers(info, [String(process.env.TWILIO_PHONE_NUMBER ?? "")])) {
+                const to = toE164(n);
+                if (!to) continue;
+                try {
+                  const sent = await sendSms(to, body);
+                  await logRepAlert({ kind: "alert", customer: who, customerKey: ctx.customerKey, to: tenDigits(to), ok: true, sid: sent.sid, status: sent.status, error: null, body });
+                } catch (error) {
+                  await logRepAlert({ kind: "alert", customer: who, customerKey: ctx.customerKey, to: tenDigits(to), ok: false, sid: null, status: null, error: error instanceof Error ? error.message : "unknown error", body });
+                }
+              }
+            }
           }
         }
       }
