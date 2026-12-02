@@ -21,7 +21,15 @@ export type Listing = {
   vin?: string | null;
   /** A customer's deposit is on this car: it is spoken for, not available to buy. Set by staff in AutoDash. */
   deposit?: boolean;
+  /** The car's own CARFAX report link, from the "Show me the CARFAX" badge on the website (carfax.com/vehiclehistory/...). */
+  carfax?: string | null;
 };
+
+/** The CARFAX report link on a car's card or page (the "Show me the CARFAX" badge), or null if it has none. */
+export function carfaxLinkIn(html: string): string | null {
+  const m = /https:\/\/(?:www\.)?carfax\.com\/(?:vehiclehistory|VehicleHistory|cfm\/ccc_displayhistoryrpt\.cfm)[^"'\s<>]*/i.exec(html);
+  return m ? m[0].replace(/&amp;/g, "&") : null;
+}
 
 export type Page = { listings: Listing[]; total: number | null; pages: number | null };
 
@@ -67,8 +75,11 @@ export function parseInventoryPage(html: string): Page {
       mileage: num(/Mileage\s+([\d,]+)/i.exec(cardText)?.[1]),
       sold: soldBadge(card, cardText),
       image: null,
+      // The CARFAX badge sits at the bottom of the card, well past the first 6000 characters, so look up to the next car.
+      carfax: carfaxLinkIn(html.slice(hit.at, next?.at ?? hit.at + 30000)),
     };
     if (!listing.image) listing.image = imageIn(card);
+    if (!listing.carfax) listing.carfax = carfaxLinkIn(html.slice(hit.at, next?.at ?? hit.at + 30000));
     if (hit.label && hit.label.length > listing.title.length) listing.title = hit.label;
     byId.set(hit.id, listing);
   });
@@ -168,7 +179,8 @@ export function carfaxUrl(template: string | null | undefined, vin: string | nul
 }
 
 export function describeListing(l: Listing, carfax?: string | null): string {
-  return `${l.title || `${l.year ?? ""} ${l.slug.replace(/-/g, " ")}`.trim()}${l.price ? `, $${l.price.toLocaleString("en-US")}` : ""}${l.mileage ? `, ${l.mileage.toLocaleString("en-US")} miles` : ""}${l.vin ? `, VIN ${l.vin.toUpperCase()}` : ""}${carfaxUrl(carfax, l.vin) ? `, CARFAX report: ${carfaxUrl(carfax, l.vin)}` : ""}${l.deposit ? " — DEPOSIT TAKEN (spoken for, not available right now)" : ""} (${l.url || SITE_PAGE})`;
+  const report = l.carfax || carfaxUrl(carfax, l.vin);
+  return `${l.title || `${l.year ?? ""} ${l.slug.replace(/-/g, " ")}`.trim()}${l.price ? `, $${l.price.toLocaleString("en-US")}` : ""}${l.mileage ? `, ${l.mileage.toLocaleString("en-US")} miles` : ""}${l.vin ? `, VIN ${l.vin.toUpperCase()}` : ""}${report ? `, CARFAX report: ${report}` : ""}${l.deposit ? " — DEPOSIT TAKEN (spoken for, not available right now)" : ""} (${l.url || SITE_PAGE})`;
 }
 
 /** The whole lot as text for the AI, so it can answer "do you have a Camry?" or "any SUVs under $15k?" from real cars. */

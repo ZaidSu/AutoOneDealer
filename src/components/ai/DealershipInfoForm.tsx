@@ -113,7 +113,7 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
       <section className="panel p-5">
         <h2 className="text-[17px] font-semibold">Carfax</h2>
         <p className="mt-1 text-sm text-muted">
-          When a customer asks for the Carfax, the AI sends that car&apos;s own Carfax page, found by its VIN. Left empty, it uses your Carfax Car Listings page for the car (carfax.com/vehicle/VIN, the same link Carfax puts in its leads). To use a different link, paste it here with <span className="font-mono font-semibold text-ink">{"{VIN}"}</span> where the VIN goes.
+          When a customer asks for the Carfax, the AI sends that car&apos;s own CARFAX report, the same link as the &ldquo;Show me the CARFAX&rdquo; badge on your website. AutoDash picks it up for every car each time it reads your website. Only for a car with no badge does it use the link below, found by the car&apos;s VIN. Left empty, that is your Carfax Car Listings page for the car (carfax.com/vehicle/VIN). To use a different link, paste it here with <span className="font-mono font-semibold text-ink">{"{VIN}"}</span> where the VIN goes.
           Until then it says the team will send it. It always gives the full VIN when asked.
         </p>
         <label className="field mt-3">Carfax report link

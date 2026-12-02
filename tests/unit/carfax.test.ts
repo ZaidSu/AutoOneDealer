@@ -36,3 +36,34 @@ test("a Carfax lead email is saved as a lead, even when the subject doesn't say 
 test("a Carfax email with nobody in it is not a lead", () => {
   assert.equal(parseLead({ from: "news@carfax.com", subject: "Tips for used car shoppers", text: "Read our latest guide.", html: "" }), null);
 });
+
+// The website's list page, cut down to the parts that matter: each card's details link, a lot of other markup, then the
+// "Show me the CARFAX" badge at the bottom of the card (more than 6000 characters after the card starts).
+const card = (slug: string, id: string, carfax: string | null) => `
+<div class="vehicle-snapshot"><a href="/details/${slug}/${id}"><img src="x.jpg"></a>
+<a href="/details/${slug}/${id}">${slug.replace(/-/g, " ")}</a>
+<div>Price $ 21,995</div><div>Mileage 39,707</div>
+<svg>${"<path d=\"M1,2,3\"></path>".repeat(600)}</svg>
+<div class="vehicle-snapshot__contact-footer"><a href="/finance?id=97014390&amp;sourceId=3">Apply for Financing</a>
+${carfax ? `<a href="${carfax}" target="_blank" rel="noopener" data-trackingid="search-contact-carfax"><img src="https://partnerstatic.carfax.com/img/valuebadge/1own.svg" alt="Show me the CARFAX"></a>` : ""}
+</div></div>`;
+const GMC = "https://www.carfax.com/vehiclehistory/ar20/YmwKZGqGiClMVXKsZunqlRPTdRfs2CtOAYGDy9zvmPlnoZV5vLc0msnrmx4XtP-1tG5OotIMmEqTf3rCx5twfLr3JlikKxTyIRQ";
+const ACURA = "https://www.carfax.com/vehiclehistory/ar20/TiAeSl9n7ZUa12TUp4u4TwxPXl-t0NILSPEk-ZPWHpJYE9VNUSrMRbe9xCdBspNZMVEyLBcPioVtUrT22LdyVvAZBsYIQNcSddE";
+
+test("each car's own CARFAX report link is read from its card on the website", async () => {
+  const { parseInventoryPage, carfaxLinkIn } = await import("../../src/lib/inventory/match.ts");
+  const html = `<p>Results 1 - 3 of 3</p>${card("used-2024-gmc-sierra-1500", "133990603", GMC)}${card("used-2022-honda-pilot", "134232187", null)}${card("used-2019-acura-ilx", "134196433", ACURA)}`;
+  const { listings } = parseInventoryPage(html);
+  const by = Object.fromEntries(listings.map((l) => [l.id, l.carfax]));
+  assert.equal(by["133990603"], GMC);
+  assert.equal(by["134232187"], null); // no badge: never borrows the next car's link
+  assert.equal(by["134196433"], ACURA);
+  assert.equal(carfaxLinkIn(`<a href="https://www.carfax.com/vehiclehistory/ar20/abc?x=1&amp;y=2">`), "https://www.carfax.com/vehiclehistory/ar20/abc?x=1&y=2");
+  assert.equal(carfaxLinkIn(`<img src="https://partnerstatic.carfax.com/img/valuebadge/1own.svg">`), null);
+});
+
+test("the AI sends the car's own CARFAX report first, and the VIN link only when the car has none", () => {
+  assert.match(describeListing({ ...base, carfax: GMC }, T), new RegExp(`CARFAX report: ${GMC.replace(/[.?]/g, "\\$&")}`));
+  assert.doesNotMatch(describeListing({ ...base, carfax: GMC }, T), /carfax\.com\/vehicle\//);
+  assert.match(describeListing({ ...base, carfax: null }, T), /carfax\.com\/vehicle\/KMHL54JC5SA442554/);
+});

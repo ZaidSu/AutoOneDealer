@@ -247,6 +247,8 @@ alter table inventory add column if not exists deposit_at timestamptz;
 alter table inventory add column if not exists deposit_by text;
 -- v29: a sale can have a co-buyer; they are their own customer (so the AI follows up with both) tied to the main buyer
 alter table customers add column if not exists co_buyer_of text;
+-- v31: each car's own CARFAX report link, read from the website's "Show me the CARFAX" badge
+alter table inventory add column if not exists carfax_url text;
 -- v30: Edmunds CarCode leads are counted as Edmunds (one source, not two)
 update leads set provider = 'Edmunds' where provider = 'Edmunds CarCode';
 update customers set first_provider = 'Edmunds' where first_provider = 'Edmunds CarCode';

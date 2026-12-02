@@ -97,12 +97,12 @@ export async function applyInventory(inv: Inventory): Promise<SyncState> {
   const started = new Date();
   const toRow = (l: Listing) => {
     const { make, model } = makeAndModel(l);
-    return { id: l.id, finance_id: l.financeId, url: l.url, year: l.year, make, model, slug: l.slug, title: l.title || `${l.year ?? ""} ${make} ${model}`.trim(), price: l.price, mileage: l.mileage, image_url: null };
+    return { id: l.id, finance_id: l.financeId, url: l.url, year: l.year, make, model, slug: l.slug, title: l.title || `${l.year ?? ""} ${make} ${model}`.trim(), price: l.price, mileage: l.mileage, image_url: null, carfax_url: l.carfax ?? null };
   };
   const live = inv.listings.filter((l) => !l.sold).map(toRow);
   const flagged = inv.listings.filter((l) => l.sold).map(toRow);
-  const shape = "id text, finance_id text, url text, year int, make text, model text, slug text, title text, price int, mileage int, image_url text";
-  const cols = "id, finance_id, url, year, make, model, slug, title, price, mileage, image_url";
+  const shape = "id text, finance_id text, url text, year int, make text, model text, slug text, title text, price int, mileage int, image_url text, carfax_url text";
+  const cols = "id, finance_id, url, year, make, model, slug, title, price, mileage, image_url, carfax_url";
   let added = 0;
   const before = new Set((await sql`select id from inventory`).map((r) => r.id as string));
   added = live.filter((r) => !before.has(r.id)).length;
@@ -111,7 +111,7 @@ export async function applyInventory(inv: Inventory): Promise<SyncState> {
     await sql`insert into inventory (${sql.unsafe(cols)}, status, last_seen, missed)
       select ${sql.unsafe(cols)}, 'available', now(), 0 from jsonb_to_recordset(${sql.json(live.slice(i, i + 200))}::jsonb) as x(${sql.unsafe(shape)})
       on conflict (id) do update set finance_id = excluded.finance_id, url = excluded.url, year = excluded.year, make = excluded.make, model = excluded.model,
-        slug = excluded.slug, title = excluded.title, price = excluded.price, mileage = excluded.mileage, image_url = coalesce(excluded.image_url, inventory.image_url), last_seen = now(), missed = 0, updated_at = now(),
+        slug = excluded.slug, title = excluded.title, price = excluded.price, mileage = excluded.mileage, image_url = coalesce(excluded.image_url, inventory.image_url), carfax_url = coalesce(excluded.carfax_url, inventory.carfax_url), last_seen = now(), missed = 0, updated_at = now(),
         -- A car that left the website and came back is available again, unless staff marked it sold by hand.
         -- A deleted car stays deleted even if the website lists it. Otherwise: available again, unless staff marked it sold by hand.
         status = case when inventory.status in ('deleted', 'removed', 'replaced', 'duplicate', 'unconfirmed') then inventory.status when inventory.sold_by is not null then inventory.status else 'available' end,
@@ -174,6 +174,7 @@ export type StoredCar = {
   id: string; url: string | null; year: number | null; make: string | null; model: string | null; slug: string | null; title: string; price: number | null; mileage: number | null;
   status: "available" | "sold" | "deleted"; firstSeen: number; lastSeen: number; soldAt: number | null; soldPrice: number | null; soldBy: string | null; soldNote: string | null; soldCustomerKey: string | null; soldCustomerName: string | null; depositAt: number | null;
   vin: string | null; imageUrl: string | null; images: string[];
+  /** The car's own CARFAX report link from the website, when it has one. */ carfax: string | null;
 };
 const ms = (v: unknown) => (v ? new Date(v as string).getTime() : null);
 const toCar = (r: Record<string, unknown>): StoredCar => ({
@@ -183,10 +184,11 @@ const toCar = (r: Record<string, unknown>): StoredCar => ({
   soldBy: (r.sold_by as string) ?? null, soldNote: (r.sold_note as string) ?? null,
   soldCustomerKey: (r.sold_customer_key as string) ?? null, soldCustomerName: (r.sold_customer_name as string) ?? null, depositAt: ms(r.deposit_at),
   vin: (r.vin as string) ?? null, imageUrl: (r.image_url as string) ?? null, images: Array.isArray(r.images) ? (r.images as string[]) : [],
+  carfax: (r.carfax_url as string) ?? null,
 });
 
 /** The columns the pages and the AI use. (Never `select *` here: this is read on every page and every reply, and the extra columns are saved data that is sent for nothing.) */
-const CAR_COLS = "id, finance_id, url, year, make, model, slug, title, price, mileage, vin, status, first_seen, last_seen, sold_at, sold_by, sold_customer_key, sold_customer_name, sold_note, sold_price, deposit_at";
+const CAR_COLS = "id, finance_id, url, year, make, model, slug, title, price, mileage, vin, status, first_seen, last_seen, sold_at, sold_by, sold_customer_key, sold_customer_name, sold_note, sold_price, deposit_at, carfax_url";
 
 export async function listCars(status: "available" | "sold" | "deleted", limit = 200): Promise<StoredCar[]> {
   const sql = await readyDb();
@@ -228,7 +230,7 @@ export async function readSnapshot(): Promise<{ listings: Listing[]; sold: Listi
   const toListing = (r: Record<string, unknown>, isSold: boolean): Listing => ({
     id: r.id as string, financeId: (r.finance_id as string) ?? null, url: (r.url as string) ?? "", year: (r.year as number) ?? null, slug: (r.slug as string) ?? "",
     title: (r.title as string) ?? "", price: (r.price as number) ?? null, mileage: (r.mileage as number) ?? null, sold: isSold,
-    vin: (r.vin as string) ?? null, deposit: Boolean(r.deposit_at) && !isSold,
+    vin: (r.vin as string) ?? null, deposit: Boolean(r.deposit_at) && !isSold, carfax: (r.carfax_url as string) ?? null,
   });
   const fresh = state.ok && (state.via === "pasted" || age <= SNAPSHOT_MAX_AGE_MS);
   return { listings: avail.map((r) => toListing(r, false)), sold: sold.map((r) => toListing(r, true)), complete: state.complete && fresh, fetchedAt: lastGood };

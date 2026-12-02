@@ -317,7 +317,7 @@ export function ConfirmMissing({ cars, sheetAt }: { cars: { id: string; title: s
   );
 }
 
-export type LotRow = { id: string; title: string; url: string | null; imageUrl: string | null; photos: number; price: number | null; mileage: number | null; vin: string | null; firstSeen: string; deposit: boolean };
+export type LotRow = { id: string; title: string; url: string | null; imageUrl: string | null; photos: number; price: number | null; mileage: number | null; vin: string | null; carfax?: string | null; firstSeen: string; deposit: boolean };
 
 /** The cars on the lot, with a checkbox on each: check several and Delete selected. */
 export function LotTable({ rows }: { rows: LotRow[] }) {
@@ -360,7 +360,7 @@ export function LotTable({ rows }: { rows: LotRow[] }) {
                 <td className="px-4 py-2.5"><input type="checkbox" className="size-4 accent-signal" checked={picked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Check ${c.title}`} /></td>
                 <td className="px-4 py-2.5 font-medium">
                   <span className="flex items-center gap-3">
-                    <span>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{c.title}</a> : c.title}{c.deposit && <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold">Deposit taken</span>}</span>
+                    <span>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{c.title}</a> : c.title}{c.deposit && <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold">Deposit taken</span>}{c.carfax && <a href={c.carfax} target="_blank" rel="noopener noreferrer" className="ml-2 rounded-full bg-[#e8eefb] px-2 py-0.5 text-xs font-semibold text-[#1c3f94] hover:underline" title="This car's CARFAX report (the link the AI sends)">CARFAX</a>}</span>
                   </span>
                 </td>
                 <td className="px-4 py-2.5 tabular-nums">{usd(c.price)}</td>
