@@ -7,6 +7,7 @@ import AutoSync from "./AutoSync";
 import CommandSearch from "./CommandSearch";
 import Icon from "./Icon";
 import ViewAsMenu from "./ViewAsMenu";
+import Tour, { startTour } from "./Tour";
 import { clearSavedData, preloadData, useLive } from "@/lib/client/live";
 
 type NavItem = { href: string; label: string; icon: string; tone?: string };
@@ -104,11 +105,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </button>
         <Brand dealershipName={dealershipName} />
         <CreateMenu />
-        <div className="mx-auto hidden w-full max-w-xl px-2 sm:block"><CommandSearch dark /></div>
+        <div data-tour="search" className="mx-auto hidden w-full max-w-xl px-2 sm:block"><CommandSearch dark /></div>
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
-          <div className="sm:hidden"><CommandSearch dark compact /></div>
+          <div data-tour="search" className="sm:hidden"><CommandSearch dark compact /></div>
           {me?.canPreview && <ViewAsMenu current={me.viewAs ?? null} />}
-          <UserMenu name={me?.name ?? ""} role={me?.roleLabel ?? ""} />
+          <button type="button" onClick={startTour} aria-label="Take the tour" title="Take the tour"
+            className="hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-medium text-[#d9d8d7] ring-1 ring-white/20 hover:bg-white/10 hover:text-white md:flex">
+            <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white/15 text-[12px] font-bold">?</span>Tour
+          </button>
+          <div data-tour="account"><UserMenu name={me?.name ?? ""} role={me?.roleLabel ?? ""} /></div>
         </div>
       </header>
 
@@ -143,6 +148,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <AutoSync />
+      <Tour setMenuOpen={setOpen} />
     </div>
   );
 }
@@ -168,7 +174,7 @@ function CreateMenu() {
     { href: "/appointments", label: "Appointment", note: "Book a visit or a test drive" },
   ];
   return (
-    <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
+    <div className="relative" data-tour="create" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu"
         className="flex h-8 shrink-0 items-center gap-1.5 rounded-full py-0 pl-1 pr-1 text-[14px] font-medium text-white ring-1 ring-white/25 hover:bg-white/10 min-[420px]:pr-3">
         <span aria-hidden className="grid size-6 place-items-center rounded-full bg-[#f06a6a] text-white"><Icon name="plus" className="size-3.5" /></span>
@@ -204,6 +210,7 @@ function UserMenu({ name, role }: { name: string; role: string }) {
             <p className="truncate text-sm text-muted">{role}</p>
           </div>
           <Link role="menuitem" href="/settings" className="block px-4 py-2 hover:bg-paper">Settings</Link>
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); startTour(); }} className="block w-full px-4 py-2 text-left hover:bg-paper">Take the tour</button>
           <form action="/api/logout" method="post" onSubmit={() => clearSavedData()}>
             <button role="menuitem" type="submit" className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-paper">
               <Icon name="logout" className="size-4 text-muted" /> Sign out
@@ -243,7 +250,7 @@ function Nav({ pathname }: { pathname: string }) {
         return (
           <li key={entry.id}>
             <button
-              type="button" onClick={() => toggle(entry.id)} aria-expanded={expanded} aria-controls={`nav-${entry.id}`}
+              type="button" onClick={() => toggle(entry.id)} aria-expanded={expanded} aria-controls={`nav-${entry.id}`} data-tour={`group-${entry.id}`}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[15px] hover:bg-white/[0.08] ${hasActive ? "font-medium text-white" : "text-[#e9e8e7]"}`}
             >
               <Tile tone={entry.tone} icon={entry.icon} />
@@ -268,6 +275,7 @@ function NavLink({ item, active, nested, badge, urgent }: { item: NavItem; activ
     <Link
       prefetch={PRELOAD.has(item.href)}
       href={item.href}
+      data-tour={item.href}
       aria-current={active ? "page" : undefined}
       className={`relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
         active ? "font-semibold text-white" : "text-[#e9e8e7] hover:bg-white/[0.08]"

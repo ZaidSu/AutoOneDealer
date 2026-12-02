@@ -1,5 +1,6 @@
 // The first page after signing in: what happened since 6 PM yesterday and what's coming up today.
 import type { Metadata } from "next";
+import TourPrompt from "@/components/layout/TourPrompt";
 import TodayView from "@/components/today/TodayView";
 import DbNotice from "@/components/ui/DbNotice";
 import { requirePageStaff } from "@/lib/auth/guard";
@@ -15,11 +16,14 @@ export default async function HomePage() {
   const now = Date.now();
   const dateLine = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: dealership.timeZone }).format(now);
   const header = (
+    <>
+    <TourPrompt />
     <header className="mb-6">
       <p className="text-[15px] font-medium text-muted">{dateLine}</p>
       <h1 className="page-title mt-0.5">What&apos;s happening today</h1>
       <p className="mt-1 text-muted">Here&apos;s everything since 6 PM yesterday and what&apos;s going on today.</p>
     </header>
+    </>
   );
   const state = await dbState();
   if (state !== "ready") return <div className="mx-auto max-w-6xl">{header}<DbNotice state={state} what="Today's summary" /></div>;
