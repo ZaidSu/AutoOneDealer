@@ -1077,100 +1077,12 @@ export async function sendTestTextAction(phone: string): Promise<ActionResult> {
 }
 
 
-// ---- Registration stickers ----
-const regId = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+// ---- Sales: log a sale by hand (like DeskManager), and undo one that fell through ----
 
-export async function registrationStageAction(id: number, stage: string): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const rules = await import("@/lib/registration/rules");
-  const st = rules.cleanStage(stage); const rid = regId(id);
-  if (!st || !rid) return fail("Unknown step.");
-  const store = await import("@/lib/registration/store");
-  try { await store.setStage(rid, st, staff.name); } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true };
-}
-
-export async function registrationCopyAction(id: number, copy: string): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const rules = await import("@/lib/registration/rules");
-  const c = rules.cleanCopy(copy); const rid = regId(id);
-  if (!c || !rid) return fail("Unknown choice.");
-  const store = await import("@/lib/registration/store");
-  try { await store.setCopy(rid, c, staff.name); } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true };
-}
-
-export async function registrationDeferredAction(id: number, on: boolean): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const rid = regId(id);
-  if (!rid) return fail("Unknown entry.");
-  const store = await import("@/lib/registration/store");
-  try { await store.setDeferred(rid, Boolean(on), staff.name); } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true };
-}
-
-export async function registrationEditAction(id: number, d: { name: string; phone: string; vehicle: string; note: string }): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const rid = regId(id);
-  if (!rid) return fail("Unknown entry.");
-  const store = await import("@/lib/registration/store");
-  try { await store.editDetails(rid, { name: cleanName(d.name, 80), phone: cleanName(d.phone, 30), vehicle: cleanName(d.vehicle, 100), note: String(d.note ?? "").slice(0, 500) }, staff.name); } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true, message: "Saved." };
-}
-
-export async function registrationDeleteAction(id: number): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const rid = regId(id);
-  if (!rid) return fail("Unknown entry.");
-  const store = await import("@/lib/registration/store");
-  try { await store.deleteRegistration(rid); } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true, message: "Deleted." };
-}
-
-export async function saveRegistrationSettingsAction(input: { on: boolean; phone: string; weeks: number }): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const store = await import("@/lib/registration/store");
-  try {
-    const problem = await store.saveRegSettings({ on: Boolean(input.on), phone: String(input.phone ?? ""), weeks: Number(input.weeks) });
-    if (problem) return fail(problem);
-  } catch { return NO_DB; }
-  revalidatePath("/registration");
-  return { ok: true, message: "Saved." };
-}
-
-export async function sendRegistrationTestAction(): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const { sendSms, toE164, twilioConfigured } = await import("@/lib/sms/twilio");
-  const store = await import("@/lib/registration/store");
-  const settings = await store.getRegSettings().catch(() => null);
-  if (!settings) return NO_DB;
-  const to = toE164(settings.phone);
-  if (!to) return fail("Save a manager number first.");
-  if (!twilioConfigured()) return fail("Texting isn't connected yet, so no text can be sent.");
-  try {
-    await sendSms(to, "AutoDash: this is a test. A few weeks after a sale, this number gets a text asking if the registration came in.");
-    return { ok: true, message: "Test sent. It should arrive in a few seconds." };
-  } catch (e) { return fail(e instanceof Error ? e.message : "The test text didn't send."); }
-}
-
-// ---- Registration area: log a sale by hand (like DeskManager), and undo one that fell through ----
-
-export type LogSaleInput = { carId?: string; car: string; vin: string; price: string; date: string; name: string; phone: string; coName?: string; coPhone?: string; deferred: boolean };
+export type LogSaleInput = { carId?: string; car: string; vin: string; price: string; date: string; name: string; phone: string; coName?: string; coPhone?: string };
 
 /** One form: the car, its VIN, the price, the day, and the buyer. The car moves to Sold, the buyer is saved as a customer who
- *  purchased (so the AI's check-in and review text go out a week later), and a registration entry is started. */
+ *  purchased (so the AI's check-in and review text go out a week later). */
 export async function logSaleAction(input: LogSaleInput): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
@@ -1215,10 +1127,6 @@ export async function logSaleAction(input: LogSaleInput): Promise<ActionResult> 
   if (!car.ok) return fail(car.error);
   const sold = await recordSale(staff.name, car.id, { price: String(price ?? ""), date: String(input.date), buyer: { mode: "new", name, phone, email: "" } }, "Sale logged by hand");
   if (!sold.ok) return sold;
-  try {
-    const reg = await import("@/lib/registration/store");
-    await reg.createRegistration({ name, phone, vehicle: title, deferred: Boolean(input.deferred), note: "", by: staff.name, purchasedAt: when });
-  } catch { return NO_DB; }
   let coSaved = false;
   if (coName) {
     // The co-buyer is their own customer who purchased (so the AI follows up with them too), tied to the main buyer.
@@ -1234,20 +1142,20 @@ export async function logSaleAction(input: LogSaleInput): Promise<ActionResult> 
       }
     }
   }
-  revalidatePath("/registration"); revalidatePath("/registration/sales"); revalidatePath("/inventory"); revalidatePath("/customers");
-  return { ok: true, message: `Sale saved. ${name}${coSaved ? ` and ${coName} are` : " is"} now ${coSaved ? "customers who purchased" : "a customer who purchased"}, the AI will follow up${coSaved ? " with both" : ""}, and a registration is started.${coName && !coSaved ? ` The co-buyer (${coName}) could not be saved, so add them under Customers.` : ""}` };
+  revalidatePath("/sales"); revalidatePath("/inventory"); revalidatePath("/customers");
+  return { ok: true, message: `Sale saved. ${name}${coSaved ? ` and ${coName} are` : " is"} now ${coSaved ? "customers who purchased" : "a customer who purchased"}, and the AI will follow up${coSaved ? " with both" : ""}.${coName && !coSaved ? ` The co-buyer (${coName}) could not be saved, so add them under Customers.` : ""}` };
 }
 
-/** The sale fell through: the car goes back on the lot, the customer isn't marked as a buyer, and the registration is removed. */
-export async function undoSaleAction(registrationId: number): Promise<ActionResult> {
+/** The sale fell through: the car goes back on the lot and the customer (and co-buyer) isn't marked as a buyer anymore. */
+export async function undoSaleAction(customerKey: string): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  const id = Number(registrationId);
-  if (!Number.isInteger(id) || id < 1) return fail("Unknown registration.");
+  const key = String(customerKey ?? "").slice(0, 200);
+  if (!key) return fail("Unknown sale.");
   const sql = await (await import("@/lib/db")).readyDb();
   if (!sql) return NO_DB;
-  const [row] = await sql`select customer_key, vehicle from registrations where id = ${id}`;
-  if (!row) return fail("That registration was already removed.");
+  const [row] = await sql`select key as customer_key, coalesce(purchased_vehicle, last_vehicle) as vehicle from customers where key = ${key} and status = 'purchased'`;
+  if (!row) return fail("That sale was already undone.");
   const store = await import("@/lib/inventory/store");
   let back = 0;
   if (row.customer_key) {
@@ -1258,7 +1166,27 @@ export async function undoSaleAction(registrationId: number): Promise<ActionResu
     const { logActivity } = await import("@/lib/crm/queries");
     await logActivity(row.customer_key as string, "status", `Sale fell through${row.vehicle ? `: ${row.vehicle}` : ""}`, staff.name).catch(() => undefined);
   }
-  await sql`delete from registrations where id = ${id}`;
-  revalidatePath("/registration"); revalidatePath("/registration/sales"); revalidatePath("/inventory"); revalidatePath("/customers");
+  revalidatePath("/sales"); revalidatePath("/inventory"); revalidatePath("/customers");
   return { ok: true, message: back ? "Removed. The car is back on the lot and the customer is no longer marked as a buyer." : "Removed. The customer is no longer marked as a buyer." };
+}
+
+
+/** Analytics → Keep or drop?: what each lead source costs a month (blank or 0 = free / not set). */
+export async function saveSourceCostsAction(costs: Record<string, number | string>): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  if (!can.editAiSettings(staff.role)) return fail("Only the owner or a manager can change what sources cost.");
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(costs ?? {}).slice(0, 60)) {
+    const n = Math.round(Number(String(v ?? "").replace(/[^\d.]/g, "")));
+    if (!k.trim() || !Number.isFinite(n) || n <= 0) continue;
+    if (n > 100_000) return fail(`${k}: that monthly cost looks too high.`);
+    clean[k.trim().slice(0, 80)] = n;
+  }
+  const { setSetting } = await import("@/lib/db/data");
+  try { await setSetting("source_costs", JSON.stringify(clean)); } catch { return NO_DB; }
+  const { dropCached } = await import("@/lib/utils/cache");
+  dropCached("sources:");
+  revalidatePath("/analytics");
+  return { ok: true, message: "Saved. The costs per lead and per sale are updated." };
 }

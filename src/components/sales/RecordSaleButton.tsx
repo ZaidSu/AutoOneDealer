@@ -1,7 +1,7 @@
 "use client";
 // "Record a sale" button for the Inventory page: opens the sale form in a pop-up, with a little (i) that explains it on hover.
 import { useEffect, useId, useState } from "react";
-import type { LotCar } from "@/lib/registration/sales";
+import type { LotCar } from "@/lib/sales";
 import RecordSaleForm from "./RecordSaleForm";
 
 const TIP = "Record a sale. The AI will follow up with the customer after some time. The assistant also keeps track of your analytics.";

@@ -21,7 +21,6 @@ const PATHS: Record<string, string> = {
   chevron: "M9 6l6 6-6 6",
   logout: "M15 4h4v16h-4M10 16l-4-4 4-4M6 12h10",
   home: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6",
-  registration: "M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6",
   sales: "M3 17h2l2-5h10l2 5h2M5 17v2h3v-2M16 17v2h3v-2M7 12l1.5-4h7L17 12",
 };
 

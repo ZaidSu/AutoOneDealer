@@ -1,16 +1,14 @@
 "use client";
-// Registration area: type in a sale by hand (like DeskManager) and see the recent sales with where each registration stands.
+// The Sales page: type in a sale by hand (like DeskManager) and see the recent sales.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { undoSaleAction } from "@/app/actions";
 import RecordSaleForm from "@/components/sales/RecordSaleForm";
-import { STAGE_LABEL, cleanStage } from "@/lib/registration/rules";
-import type { LotCar, SaleRow } from "@/lib/registration/sales";
+import type { LotCar, SaleRow } from "@/lib/sales";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 const prettyPhone = (p: string | null) => (p ? p.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") : "");
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-const STAGE_COLOR: Record<string, string> = { waiting: "#6b7794", pickup: "#f08c00", picked: "#2f6fed", done: "#12a150" };
 
 export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lot: LotCar[]; today: string }) {
   const router = useRouter();
@@ -18,8 +16,8 @@ export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lo
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
   const undo = (s: SaleRow) => {
-    if (!s.regId || !window.confirm(`The sale to ${s.name || "this customer"} fell through?\n\nThe car goes back on the lot, the customer is no longer marked as a buyer, and this registration is removed.`)) return;
-    start(async () => { const r = await undoSaleAction(s.regId!); setMsg({ ok: r.ok, text: r.ok ? (r.message ?? "Removed.") : r.error }); router.refresh(); });
+    if (!window.confirm(`The sale to ${s.name || "this customer"} fell through?\n\nThe car goes back on the lot and the customer is no longer marked as a buyer.`)) return;
+    start(async () => { const r = await undoSaleAction(s.key); setMsg({ ok: r.ok, text: r.ok ? (r.message ?? "Removed.") : r.error }); router.refresh(); });
   };
   const needle = q.trim().toLowerCase();
   const shown = sales.filter((s) => !needle || `${s.name ?? ""} ${s.vehicle ?? ""} ${s.phone ?? ""}`.toLowerCase().includes(needle));
@@ -30,7 +28,7 @@ export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lo
         <span aria-hidden className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#2f6fed] via-[#0ca7a0] to-[#12a150]" />
         <h2 id="log-title" className="section-title">Record a sale</h2>
         <p className="mt-1 text-[15px] text-muted">
-          Type the sale in here when a car is sold. The car moves to Sold, the customer (and co-buyer, if any) is saved, a week later the AI texts to check in and ask for a Google review, and a registration is started for it.
+          Type the sale in here when a car is sold. The car moves to Sold, the customer (and co-buyer, if any) is saved, and a week later the AI texts to check in and ask for a Google review.
         </p>
         <div className="mt-4"><RecordSaleForm lot={lot} today={today} /></div>
       </section>
@@ -43,22 +41,18 @@ export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lo
       {shown.length === 0 ? <p className="panel p-6 text-muted">{sales.length ? "Nothing matches that search." : "No sales yet. Use Record a sale above."}</p> : (
         <ul className="grid gap-3">
           {shown.map((s) => {
-            const stage = cleanStage(s.stage);
             return (
               <li key={s.key + s.purchasedAt} className="panel relative flex flex-wrap items-center gap-x-5 gap-y-2 overflow-hidden p-4 pl-5">
-                <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: stage ? STAGE_COLOR[stage] : "#c3cadb" }} />
+                <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: "#12a150" }} />
                 <div className="min-w-[220px] flex-1">
-                  <p className="text-[17px] font-bold">{s.name || "No name"}{s.deferred && <span className="ml-2 rounded-full bg-signal px-2.5 py-0.5 align-middle text-xs font-bold text-white">Deferred payment</span>}</p>
+                  <p className="text-[17px] font-bold">{s.name || "No name"}</p>
                   <p className="text-[15px] text-muted">{s.vehicle || "Car not entered"}{s.price ? ` · ${money(s.price)}` : ""}{s.phone ? ` · ${prettyPhone(s.phone)}` : ""}</p>
                   {s.coName && <p className="text-[15px] text-muted">Co-buyer: {s.coName}{s.coPhone ? ` · ${prettyPhone(s.coPhone)}` : ""}</p>}
                   <p className="text-sm text-faint">Bought {day(s.purchasedAt)}{s.vin ? ` · VIN ${s.vin}` : ""}</p>
                 </div>
-                <span className="rounded-full px-3 py-1 text-sm font-semibold text-white" style={{ background: stage ? STAGE_COLOR[stage] : "#8792ad" }}>
-                  {stage ? `Registration: ${STAGE_LABEL[stage]}` : "No registration yet"}
-                </span>
                 <div className="flex gap-2">
-                  <a className="btn btn-sm" href="/registration">Open registration</a>
-                  {s.regId && <button type="button" className="btn btn-sm text-signal" disabled={pending} onClick={() => undo(s)}>Sale fell through</button>}
+                  <a className="btn btn-sm" href={`/customers/${encodeURIComponent(s.key)}`}>Open customer</a>
+                  <button type="button" className="btn btn-sm text-signal" disabled={pending} onClick={() => undo(s)}>Sale fell through</button>
                 </div>
               </li>
             );

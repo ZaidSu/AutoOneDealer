@@ -136,3 +136,66 @@ test("OfferUp: a message of several lines, an HTML-only email, and promotions th
   assert.equal(parseLead({ from: "OfferUp <noreply@offerup.com>", subject: "Re: your listing", text: "Promote your listing", html: "" }), null);
   assert.equal(parseLead({ from: "OfferUp <reply-abc123@messages.offerup.com>", subject: "Re: 2019 Honda Civic", text: "nothing quoted here", html: "" }), null);
 });
+
+test("Edmunds CarCode: a shopper's website text chat becomes a lead, with the link to answer in CarCode", () => {
+  const text = `<?xml version="1.0" encoding="UTF-8"?><?adf version="1.0"?><adf>
+    <prospect status="new">
+        <id sequence="1" source="Edmunds CarCode">1333323627</id>
+        <requestdate>2026-11-30T19:04:15.704-08:00</requestdate>
+        <vehicle><year></year><make></make><model></model><vin></vin><stock></stock></vehicle>
+        <customer>
+            <contact>
+                <name part="full">Karen Epperson</name>
+                <email>No-Reply-20gmzkimo5cp@carcode.com</email>
+                <phone type="cellphone" time="day">4693600815</phone>
+            </contact>
+            <comments><![CDATA[ Sales #20500558
+
+                        An Edmunds CarCode customer sent Auto One Motors a new message.
+                        Click the link to RESPOND or READ: https://carcode1.com/ab2xd0cq3l?s=c
+
+                        [07:04PM] Karen Lynnette Epperson: Customer initiated SMS thread from website
+
+                        NOTE:  Prior to texting or phoning this consumer from a different platform, please check Edmunds CarCode to confirm he or she has not sent a STOP instruction.
+                ]]></comments>
+        </customer>
+        <vendor><vendorname>Auto One Motors</vendorname><contact><name part="full"></name><email>txautoone@gmail.com</email></contact></vendor>
+        <provider><id source="Edmunds CarCode"/><name part="full">Edmunds CarCode</name><service>Edmunds CarCode - Sales</service></provider>
+    </prospect>
+</adf>`;
+  const lead = parseLead({ from: "no-reply@carcode.com", subject: "Respond to a New Shopper from Edmunds CarCode", text, html: "", mailbox: "txautoone@gmail.com" });
+  assert.ok(lead);
+  assert.equal(lead.kind, "inquiry");
+  assert.equal(lead.provider, "Edmunds CarCode");
+  assert.equal(lead.name, "Karen Epperson");
+  assert.equal(lead.phone, "4693600815");
+  assert.equal(lead.email, null, "CarCode's no-reply relay is not the shopper's email");
+  assert.equal(lead.viewUrl, "https://carcode1.com/ab2xd0cq3l?s=c");
+  assert.match(lead.comments ?? "", /Karen Lynnette Epperson: Customer initiated SMS thread from website/);
+  assert.match(lead.comments ?? "", /Answer in CarCode/);
+  assert.doesNotMatch(lead.comments ?? "", /NOTE:/);
+});
+
+test("Carfax Car Listings ADF lead: name, trim, zip, VIN, and without Carfax's own line", () => {
+  const text = `<?xml version="1.0"?><?adf version="1.0"?><adf><prospect>
+      <vehicle interest="buy" status="used"><year>2020</year><make>Chevrolet</make><model>Impala</model><vin>1G1105S31LU113793</vin><stock></stock><trim>Premier</trim><price type="quote" currency="USD">$14,995</price></vehicle>
+      <customer><contact><name part="first">ANGELA </name><name part="last">Jordan </name><email>aj4005645@gmail.com</email><phone preferredcontact="1" type="voice">281-541-2876</phone>
+        <address><city>Cleveland</city><regioncode>TX</regioncode><postalcode>77327</postalcode></address></contact><timeframe />
+        <comments><![CDATA[Hi, my name is ANGELA  Jordan . I'm interested in your 2020 Chevrolet Impala Premier.
+
+ Listing: www.carfax.com/vehicle/1G1105S31LU113793
+
+ Lead provided by carfax.com.]]></comments></customer>
+      <vendor><vendorname>Auto One Motors LLC</vendorname></vendor>
+      <provider><name part="full">CARFAX, INC</name><service>CARFAX Car Listings</service><email>dealer@carfax.com</email></provider></prospect></adf>`;
+  const lead = parseLead({ from: "CARFAX Car Listings <NoReplyLead@carfax.com>", subject: "Lead from CARFAX Car Listings", text, html: "", mailbox: "txautoone@gmail.com" })!;
+  assert.equal(lead.provider, "Carfax");
+  assert.equal(lead.kind, "inquiry");
+  assert.equal(lead.name, "Angela Jordan");
+  assert.equal(lead.phone, "2815412876");
+  assert.equal(lead.email, "aj4005645@gmail.com");
+  assert.equal(lead.location, "Cleveland, TX 77327");
+  assert.equal(lead.vehicle, "2020 Chevrolet Impala Premier");
+  assert.equal(lead.vin, "1G1105S31LU113793");
+  assert.doesNotMatch(lead.comments ?? "", /Lead provided by/);
+});

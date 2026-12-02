@@ -42,3 +42,33 @@ async function computeAnalytics(since: Date, timeZone: string): Promise<Analytic
     purchases: purchases.map((r) => ({ source: r.source, repId: r.rep_id, n: r.n })),
   };
 }
+
+/** For "Keep or drop?": per lead source, the people who sent a lead in the range and how far they got. */
+export function sourceNumbers(since: Date): Promise<import("./source-verdict").SourceNumbers[]> {
+  return cached(`sources:${since.toISOString()}`, 60_000, async () => {
+    const sql = await readyDb();
+    if (!sql) return [];
+    const rows = await sql`
+      select coalesce(c.heard_from, c.first_provider, 'Not known') as source,
+        count(*)::int as people,
+        count(*) filter (where coalesce(c.phone, '') <> '' or coalesce(c.email, '') <> '')::int as reachable,
+        count(*) filter (where exists (select 1 from sms_messages m where m.customer_key = c.key and m.direction = 'in')
+                            or exists (select 1 from ai_replies r where r.customer_key = c.key and r.kind = 'reply'))::int as answered,
+        count(*) filter (where exists (select 1 from appointments a where a.customer_key = c.key and a.status not in ('canceled', 'cancelled')))::int as visits,
+        count(*) filter (where c.status = 'purchased')::int as sold
+      from customers c
+      where c.co_buyer_of is null
+        and c.key in (select distinct customer_key from leads where not ignored and received_at >= ${since} and customer_key is not null)
+      group by 1`;
+    return rows.map((r) => ({ source: r.source as string, people: r.people as number, reachable: r.reachable as number, answered: r.answered as number, visits: r.visits as number, sold: r.sold as number }));
+  });
+}
+
+/** What each lead source costs a month, typed in on Analytics → Keep or drop? */
+export async function getSourceCosts(): Promise<Record<string, number>> {
+  const { getSetting } = await import("@/lib/db/data");
+  try {
+    const raw = JSON.parse((await getSetting("source_costs")) ?? "{}");
+    return Object.fromEntries(Object.entries(raw).filter(([k, v]) => k && Number(v) > 0).map(([k, v]) => [k.slice(0, 80), Math.round(Number(v))]));
+  } catch { return {}; }
+}

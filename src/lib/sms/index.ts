@@ -2,18 +2,17 @@
 // Every text (sent, received, or an AI draft waiting for approval) is a row in sms_messages.
 import { typingDelayMs } from "@/lib/ai/typing";
 import { firstTextBody } from "@/lib/sms/first-text";
-import { CONVERSATION_RULES, DEPOSIT_RULES, isNoReply, riskyPromise, shippingRule, staySilentAfter } from "@/lib/ai/status-rules";
+import { CONVERSATION_RULES, DEPOSIT_RULES, isNoReply, riskyPromise, staySilentAfter } from "@/lib/ai/status-rules";
+import { dealershipFacts } from "@/lib/ai/facts";
+import { reviewLink } from "@/lib/ai/links";
 import { askClaude, aiConfigured } from "@/lib/ai/claude";
 import { getAiTraining, getDealershipInfo } from "@/lib/ai/settings";
-import { DAYS } from "@/lib/ai/types";
 import { logActivity } from "@/lib/crm/queries";
 import { readyDb, trace } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/db/data";
 import { aiStartDate, dealership } from "@/lib/dealership";
 import { aiHoursOpen } from "@/lib/ai/schedule";
-import { hoursBlock } from "@/lib/ai/hours-block";
-import { calendarTable, stamp } from "@/lib/ai/calendar";
-import { dayKey } from "@/lib/utils/time";
+import { stamp } from "@/lib/ai/calendar";
 import { channelOn } from "@/lib/ai/switches";
 import { actOnConversation } from "@/lib/ai/conversation-actions";
 import { guardReply, isBlankText, isReaction, OUTPUT_RULE } from "@/lib/ai/reply-guard";
@@ -233,35 +232,23 @@ export async function aiReplyToText(customerKey: string | null, phone: string, {
   const [customer] = customerKey ? await sql`select * from customers where key = ${customerKey}` : [];
   const [summary] = customerKey ? await sql`select summary from customer_summaries where customer_key = ${customerKey}` : [];
   const [info, training] = await Promise.all([getDealershipInfo(), getAiTraining()]);
-  const hours = info.hours.map((h, i) => `${DAYS[i]}: ${h.closed ? "Closed" : `${h.open} to ${h.close}`}`).join("; ");
   const firstName = String(customer?.name ?? "").trim().split(/\s+/)[0] || null;
   const now = stamp(Date.now(), dealership.timeZone);
-  const calendar = calendarTable(dayKey(Date.now(), dealership.timeZone), 21, info.specialDays);
   const line = (m: { direction: string; body: string; at: number }) => `[${stamp(m.at, dealership.timeZone)}] ${m.direction === "in" ? "Customer" : "Dealership"}: ${m.body}`;
 
   const system = `You text customers for ${dealership.name}, a used car dealership in the Dallas area. Text the way a friendly, sharp salesperson actually texts:
 - Short: usually 1 to 3 sentences, under 300 characters. One message, no lists, no markdown, no emojis unless the customer used them first.
 - Natural and warm, not stiff or salesy. Use their first name sometimes, not every message. Contractions are good. Never start with "Great question" or "Certainly".
-- Answer what they asked using only the facts below. Never make up prices, financing approvals, rates, payments or trade-in values; if you don't know, say you'll check with the team and get right back to them. For availability, use the CARS ON OUR LOT list and the LIVE INVENTORY CHECK below: if they ask about a car that is on the list, say it's available and give the price, mileage and link. Only say you'll check with the team if there is no list or check at all.
+- Answer what they asked using only the facts below. Never make up prices, financing approvals, rates, payments or trade-in values; if you don't know, say you'll check with the team and they'll get back to them. For availability, use the CARS ON OUR LOT list and the LIVE INVENTORY CHECK below: if they ask about a car that is on the list, say it's available and give the price, mileage and link. Only say you'll check with the team if there is no list or check at all.
 - Keep things moving toward a visit or a call: offer specific times when it fits. When they pick a day and time to come in, confirm it back clearly with the weekday, date and time, like "Tuesday, Oct 20 at 6:00 PM": it gets booked automatically. Take the date ONLY from the CALENDAR in the prompt (never work out a date yourself). If they only say a weekday, use the next one on the calendar and say the full date so they can correct you. Each message in the conversation shows when it was sent: a customer's "tomorrow" or "Tuesday" counts from that message, not from now. If the time they pick is outside our opening hours, offer the closest time we are open. If they want to talk to a person, or you can't answer something, offer to have a sales rep call them; if they say yes, tell them a rep will call soon (the team is alerted automatically).
 - Don't claim to be a person. If they ask whether they're talking to a bot, say you're the dealership's assistant and a team member can call them.
 ${DEPOSIT_RULES}
-${shippingRule(info.shippingPerMile)}
 ${CONVERSATION_RULES}
 - Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, its closed-hours rules come first: never push a call or a visit right now, and say the team will follow up when we open.
 ${OUTPUT_RULE}`;
   const stillForSale = await availabilityNote(customer?.last_vehicle, { phone: info.phone });
   const prompt = `NOW: ${now} (Dallas time)
-CALENDAR (use these dates):
-${calendar}
-DEALERSHIP: ${dealership.name}. Address: ${info.address || "not given"}. Phone: ${info.phone || "not given"}. Website: ${info.website || "not given"}.
-HOURS: ${hours}
-${hoursBlock(info)}
-LINKS: ${info.links || "none"}
-OTHER DETAILS: ${info.notes || "none"}
-INSTRUCTIONS FROM THE DEALERSHIP: ${training.instructions || "none"}
-QUESTIONS AND ANSWERS:
-${training.qa.map((q) => `Q: ${q.question}\nA: ${q.answer}`).join("\n") || "none"}
+${dealershipFacts(info, training)}
 
 ${stillForSale ? `${stillForSale}\n\n` : ""}CUSTOMER: ${firstName ?? "name unknown"}${customer?.last_vehicle ? `, interested in ${customer.last_vehicle}` : ""}${customer?.status ? `, status ${customer.status}` : ""}
 WHAT'S HAPPENED SO FAR: ${summary?.summary ?? "no summary yet"}
@@ -330,6 +317,9 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
     const done = () => sql`update leads set sms_handled = true where message_id = ${lead.message_id}`;
     const e164 = toE164(lead.phone);
     if (!e164 || (await isOptedOut(e164))) { await done(); out.skipped++; continue; }
+    // A CarCode shopper is already texting with us inside CarCode; a second text from another number confuses them, and
+    // CarCode asks dealers to check there for a STOP first. The team answers in CarCode.
+    if (/carcode/i.test(String(lead.provider ?? ""))) { await done(); out.skipped++; continue; }
     const key = (lead.customer_key as string | null) ?? (await customerForPhone(e164));
     const [paused] = key ? await sql`select 1 from customers where key = ${key} and ai_paused` : [];
     // Someone we've already texted (or who texted us) is in a conversation, so no cold first text.
@@ -344,9 +334,8 @@ ${DEPOSIT_RULES}
 - Follow the dealership's instructions below. If the prompt says the dealership is CLOSED right now, don't suggest calling now. If they wrote in Spanish, reply in Spanish.
 ${OUTPUT_RULE}`;
     const stillForSale = await availabilityNote(lead.vehicle as string | null, { vin: lead.vin as string | null, stock: lead.stock as string | null, phone: info.phone });
-    const prompt = `DEALERSHIP: ${dealership.name}. Phone: ${info.phone || "not given"}. Hours/other details: ${info.notes || "none"}
-${hoursBlock(info)}
-INSTRUCTIONS FROM THE DEALERSHIP: ${training.instructions || "none"}
+    const prompt = `${dealershipFacts(info, training)}
+
 ${stillForSale ? `${stillForSale}\n` : ""}CUSTOMER: ${firstName ?? "name unknown"}. Came from: ${lead.provider ?? "a listing site"}. Car: ${lead.vehicle ?? "not given"}.
 THEIR MESSAGE: ${String(lead.comments ?? "").slice(0, 600) || "(no message, just the inquiry)"}
 
@@ -427,7 +416,7 @@ export async function sendPurchaseFollowups({ max = 3 } = {}): Promise<{ drafted
     const boughtOn = new Date(customer.purchased_at).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: dealership.timeZone });
     // Staff wrote their own message under Automations: send it as written (with the name and car filled in), no AI.
     const custom = settings.message ? renderFollowupMessage(settings.message, { firstName, car, dealership: dealership.name }) : "";
-    const reviewUrl = (process.env.GOOGLE_REVIEW_URL ?? "").trim();
+    const reviewUrl = reviewLink(info.linkList, process.env.GOOGLE_REVIEW_URL);
     const system = `You text a customer who bought a car from ${dealership.name}, a used car dealership in the Dallas area, about a week ago. Write one friendly check-in text, the way a real salesperson would:
 - Short: 1 to 3 sentences, under 320 characters. No lists, markdown or emojis.
 - Ask how they're liking the car and whether everything is going well. Invite them to text or call if anything comes up.
@@ -436,8 +425,8 @@ export async function sendPurchaseFollowups({ max = 3 } = {}): Promise<{ drafted
 - Never promise repairs, refunds, warranty coverage, prices or anything not in the facts. Don't try to sell anything. Keep the review ask gentle and brief.
 - Follow the dealership's instructions below.
 ${OUTPUT_RULE}`;
-    const prompt = `DEALERSHIP: ${dealership.name}. Phone: ${info.phone || "not given"}. Address: ${info.address || "not given"}.
-INSTRUCTIONS FROM THE DEALERSHIP: ${training.instructions || "none"}
+    const prompt = `${dealershipFacts(info, training, { calendar: false })}
+
 CUSTOMER: ${firstName ?? "name unknown"}. Bought: ${car ?? "a car (model not recorded)"} on ${boughtOn}.
 
 Write the check-in text and review request.`;

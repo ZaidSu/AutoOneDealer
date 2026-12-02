@@ -3,13 +3,14 @@ import { cleanShippingRate } from "./status-rules";
 import { cleanSpecialDays } from "./special-days";
 import { dropCached } from "@/lib/utils/cache";
 import { cleanTypingSpeed } from "./typing";
+import { cleanLinks, linksFromText } from "./links";
 import { getSetting, setSetting } from "@/lib/db/data";
 
 import { DAYS, type AiTraining, type DealershipInfo, type QA } from "./types";
 export { DAYS, type AiTraining, type DealershipInfo, type QA };
 
 const EMPTY_INFO: DealershipInfo = {
-  address: "", phone: "", website: "", links: "", notes: "",
+  address: "", phone: "", website: "", linkList: [],
   hours: DAYS.map((d) => ({ open: "09:00", close: "19:00", closed: d === "Sunday" })),
 };
 const EMPTY_TRAINING: AiTraining = { instructions: "", qa: [] };
@@ -21,6 +22,8 @@ function parse<T extends object>(raw: string | null, fallback: T): T {
 export async function getDealershipInfo(): Promise<DealershipInfo> {
   const info = parse(await getSetting("dealership_info"), EMPTY_INFO);
   if (!Array.isArray(info.hours) || info.hours.length !== 7) info.hours = EMPTY_INFO.hours;
+  // The old one-box links are read as named links until the page is saved once (then only the named list is kept).
+  info.linkList = cleanLinks(info.linkList).length ? cleanLinks(info.linkList) : linksFromText(String(info.links ?? ""));
   return moveOldNotes(info);
 }
 
@@ -62,7 +65,7 @@ const text = (v: unknown, max: number) => String(v ?? "").slice(0, max);
 export async function saveDealershipInfo(input: DealershipInfo) {
   const clean: DealershipInfo = {
     address: text(input.address, 200).trim(), phone: text(input.phone, 40).trim(), repAlertPhone: text(input.repAlertPhone, 40).trim(), repAlertPhone2: text(input.repAlertPhone2, 40).trim(), repAlertPhone3: text(input.repAlertPhone3, 40).trim(), website: text(input.website, 200).trim(),
-    links: text(input.links, 4000), notes: "",
+    linkList: cleanLinks(input.linkList),
     carfaxLink: text(input.carfaxLink, 400).trim(), shippingPerMile: cleanShippingRate(input.shippingPerMile), specialDays: cleanSpecialDays(input.specialDays), typingSpeed: cleanTypingSpeed(input.typingSpeed),
     hours: DAYS.map((_, i) => ({ open: time(input.hours?.[i]?.open, "10:00"), close: time(input.hours?.[i]?.close, "19:00"), closed: Boolean(input.hours?.[i]?.closed) })),
   };

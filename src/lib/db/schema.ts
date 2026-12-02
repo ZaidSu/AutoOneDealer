@@ -3,7 +3,7 @@ import { db, markReady, SCHEMA_VERSION, withTimeout } from "./index";
 import { LEADS_TABLE_SQL } from "./leads-sql";
 
 export const DEFAULT_SOURCES = [
-  "Cars.com", "CarsForSale", "CarGurus", "CarZing", "Edmunds", "Autotrader", "Facebook", "OfferUp", "Hammer",
+  "Cars.com", "CarsForSale", "CarGurus", "CarZing", "Carfax", "Edmunds", "Edmunds CarCode", "Autotrader", "Facebook", "OfferUp", "Hammer",
   "Google", "NCU (myncu.com)", "Auto Link / Credit Union of Texas", "Word of mouth", "Drive-by", "Repeat customer", "Other",
 ];
 export const DEFAULT_REPS = ["Zach", "Steve", "Abdul"];

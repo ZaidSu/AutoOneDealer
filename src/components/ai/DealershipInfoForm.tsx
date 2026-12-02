@@ -6,6 +6,7 @@ import { repAlertNumbers } from "@/lib/ai/rep-numbers";
 import { TYPING_SPEEDS } from "@/lib/ai/typing";
 import { niceDay, type SpecialDay } from "@/lib/ai/special-days";
 import { DAYS, type DealershipInfo } from "@/lib/ai/types";
+import { cleanUrl, SUGGESTED_LINKS, type HelpLink } from "@/lib/ai/links";
 
 export default function DealershipInfoForm({ initial, canEdit, today }: { initial: DealershipInfo; canEdit: boolean; today: string }) {
   const [info, setInfo] = useState(initial);
@@ -15,7 +16,7 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
   const [pending, start] = useTransition();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, startTest] = useTransition();
-  const set = (k: "address" | "phone" | "repAlertPhone" | "website" | "links") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const set = (k: "address" | "phone" | "repAlertPhone" | "website") => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setInfo({ ...info, [k]: e.target.value }); setResult(null);
   };
   const setHours = (i: number, patch: Partial<DealershipInfo["hours"][number]>) => {
@@ -25,8 +26,17 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
   const setSpecial = (list: SpecialDay[]) => { setInfo({ ...info, specialDays: list }); setResult(null); };
   const addSpecial = (date: string, reason = "") => { if (date >= today && !special.some((s) => s.date === date)) setSpecial([...special, { date, reason, closed: true, open: "10:00", close: "14:00" }].sort((a, b) => a.date.localeCompare(b.date))); setPick(""); };
   const patchSpecial = (date: string, patch: Partial<SpecialDay>) => setSpecial(special.map((s) => (s.date === date ? { ...s, ...patch } : s)));
+  // Named links: the saved ones, plus an empty row for each usual link that isn't there yet (so only the address is needed).
+  const [links, setLinks] = useState<HelpLink[]>(() => {
+    const saved = initial.linkList ?? [];
+    const missing = SUGGESTED_LINKS.filter((label) => !saved.some((l) => l.label.toLowerCase() === label.toLowerCase())).map((label) => ({ label, url: "" }));
+    return [...saved, ...missing];
+  });
+  const patchLink = (i: number, patch: Partial<HelpLink>) => { setLinks(links.map((l, j) => (j === i ? { ...l, ...patch } : l))); setResult(null); };
+  const badLinks = links.filter((l) => l.url.trim() && !cleanUrl(l.url));
   const save = () => start(async () => {
-    const r = await saveDealershipInfoAction({ ...info, specialDays: special });
+    if (badLinks.length) { setResult({ ok: false, text: `Fix the link for "${badLinks[0].label || "a link"}" first: it needs to be a web address, like https://www.yoursite.com/page.` }); return; }
+    const r = await saveDealershipInfoAction({ ...info, specialDays: special, linkList: links.filter((l) => l.url.trim()) });
     setResult(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error });
   });
 
@@ -173,13 +183,19 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
       </section>
 
       <section className="panel p-5">
-        <h2 className="text-[17px] font-semibold">Helpful links</h2>
-        <div className="mt-3 grid gap-4">
-          <label className="field">Important links, one per line
-            <textarea className="input" rows={4} disabled={!canEdit} value={info.links} onChange={set("links")}
-              placeholder={"Credit application: https://…\nInventory: https://…\nGoogle reviews: https://…"} />
-          </label>
-        </div>
+        <h2 className="text-[17px] font-semibold">Links the AI can send</h2>
+        <p className="mt-1 text-sm text-muted">Paste the web address next to each name. The AI sends the right one when a customer asks, like your cars for sale when they ask what else you have, or the credit application when they ask about financing. Rows left empty are ignored.</p>
+        <ul className="mt-3 grid gap-2">
+          {links.map((l, i) => (
+            <li key={i} className="grid gap-2 sm:grid-cols-[220px_minmax(0,1fr)_auto] sm:items-center">
+              <input aria-label="Link name" className="input mt-0 h-10" disabled={!canEdit} maxLength={60} value={l.label} onChange={(e) => patchLink(i, { label: e.target.value })} placeholder="Name, like Cars for sale" />
+              <input aria-label={`Web address for ${l.label || "this link"}`} className={`input mt-0 h-10 ${l.url.trim() && !cleanUrl(l.url) ? "ring-2 ring-signal" : ""}`} disabled={!canEdit} value={l.url} onChange={(e) => patchLink(i, { url: e.target.value })} inputMode="url" placeholder="https://…" />
+              <button type="button" aria-label={`Remove ${l.label || "this link"}`} disabled={!canEdit} onClick={() => { setLinks(links.filter((_, j) => j !== i)); setResult(null); }} className="grid size-9 place-items-center rounded-full text-muted hover:text-signal">×</button>
+            </li>
+          ))}
+        </ul>
+        {links.length < 20 && <button type="button" disabled={!canEdit} onClick={() => setLinks([...links, { label: "", url: "" }])} className="btn btn-sm mt-3">+ Add a link</button>}
+        <p className="mt-2 text-sm text-muted">The Google review link is also used in the check-in text a week after a sale.</p>
       </section>
 
       {canEdit ? (

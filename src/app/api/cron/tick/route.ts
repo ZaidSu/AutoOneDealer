@@ -16,7 +16,6 @@ import { recordGmailCheck } from "@/lib/gmail/health";
 import { syncLeads } from "@/lib/leads/sync";
 import { enrichInventory, inventoryHousekeeping, inDailyWindow, runDailyRead, seedInventoryOnce } from "@/lib/inventory/store";
 import { syncReviews } from "@/lib/reviews/store";
-import { sendRegistrationReminders } from "@/lib/registration/store";
 import { sendPurchaseFollowups, textNewLeads } from "@/lib/sms";
 
 export const dynamic = "force-dynamic";
@@ -98,11 +97,6 @@ export async function GET(req: NextRequest) {
     report.purchaseFollowups = left() > 8_000 ? await within(left() - 3_000, sendPurchaseFollowups({ max: 3 })) : "skipped (out of time, next run)";
   } catch (error) {
     report.purchaseFollowups = `failed: ${error instanceof Error ? error.message : "unknown"}`;
-  }
-  try {
-    report.registration = left() > 6_000 ? await within(Math.min(8_000, left() - 2_000), sendRegistrationReminders({ max: 3 })) : "skipped (out of time, next run)";
-  } catch (error) {
-    report.registration = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
   try {
     if (left() < 6_000) throw new Error("out of time this run, will continue next run");

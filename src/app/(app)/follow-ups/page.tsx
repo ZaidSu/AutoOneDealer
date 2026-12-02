@@ -5,14 +5,13 @@ import PageHeader from "@/components/ui/PageHeader";
 import { requirePageStaff } from "@/lib/auth/guard";
 import { dbState, fresh, readyDb } from "@/lib/db";
 import { getPurchaseFollowup, listPurchases } from "@/lib/sms";
-import { registrationFollowups } from "@/lib/registration/store";
 import { dealership } from "@/lib/dealership";
 import { addDays, dayKey } from "@/lib/utils/time";
 
 export const metadata: Metadata = { title: "Follow-ups" };
 export const dynamic = "force-dynamic";
 
-type Item = { kind: "checkin" | "staff" | "registration"; who: string; detail: string; at: number; state: "scheduled" | "due" | "overdue" | "sent"; href: string; customerKey: string | null };
+type Item = { kind: "checkin" | "staff"; who: string; detail: string; at: number; state: "scheduled" | "due" | "overdue" | "sent"; href: string; customerKey: string | null };
 const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: dealership.timeZone });
 
 async function load(): Promise<{ upcoming: Item[]; happened: Item[] }> {
@@ -34,9 +33,6 @@ async function load(): Promise<{ upcoming: Item[]; happened: Item[] }> {
       else if ((p.state === "scheduled" || p.state === "due") && p.dueOn) items.push({ kind: "checkin", who: p.name || p.phone || "Customer", detail: p.vehicle ?? "", at: p.dueOn, state: p.state === "due" ? "due" : "scheduled", href, customerKey });
     }
   }
-  for (const r of await registrationFollowups().catch(() => [])) {
-    items.push({ kind: "registration", who: r.name || "Customer", detail: r.vehicle ?? "", at: r.at, state: r.state === "sent" ? "sent" : r.at < Date.now() ? "due" : "scheduled", href: "/registration", customerKey: null });
-  }
   const horizon = new Date(`${addDays(today, 60)}T12:00:00-05:00`).getTime();
   return {
     upcoming: items.filter((i) => i.state !== "sent" && i.at <= horizon).sort((a, b) => a.at - b.at),
@@ -46,7 +42,7 @@ async function load(): Promise<{ upcoming: Item[]; happened: Item[] }> {
 
 export default async function FollowUpsPage() {
   await requirePageStaff();
-  const header = <PageHeader title="Follow-ups" description="What is scheduled and what already happened: check-in texts after a sale, registration reminders, and follow-ups your team set." />;
+  const header = <PageHeader title="Follow-ups" description="What is scheduled and what already happened: check-in texts after a sale and follow-ups your team set." />;
   const state = await dbState();
   if (state !== "ready") return <>{header}<DbNotice state={state} what="Follow-ups" /></>;
   const { upcoming, happened } = await fresh("Follow-ups", load);

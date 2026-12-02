@@ -41,6 +41,7 @@ const PROVIDERS: [RegExp, string][] = [
   [/carfax/i, "Carfax"],
   [/carsforsale/i, "CarsForSale"],
   [/cars\.com/i, "Cars.com"],
+  [/carcode/i, "Edmunds CarCode"],
   [/edmunds/i, "Edmunds"],
   [/cargurus/i, "CarGurus"],
   [/carzing/i, "CarZing"],
@@ -103,6 +104,20 @@ function empty(kind: LeadKind, provider: string, type: string): ParsedLead {
   };
 }
 
+/** CarCode leads: the email address is CarCode's no-reply relay (not the shopper's), the comments are mostly CarCode's
+ *  boilerplate, and the link opens the chat in CarCode, where the shopper is waiting for the answer. */
+export function carCode(adf: { comments: string | null; email: string | null } & Record<string, unknown>) {
+  const raw = String(adf.comments ?? "");
+  const link = /https?:\/\/\S*carcode\S*/i.exec(raw)?.[0]?.replace(/[)\].,]+$/, "") ?? null;
+  const said = raw.split(/\n/).map((l) => l.trim()).filter((l) => /^\[\d{1,2}:\d{2}\s?[AP]M\]/i.test(l)).map((l) => l.replace(/^\[[^\]]+\]\s*/, "")).join("\n");
+  const sales = /Sales\s*#\s*(\d+)/i.exec(raw)?.[1];
+  return {
+    email: adf.email && /no-?reply.*@carcode\.com$/i.test(adf.email) ? null : adf.email,
+    comments: [said || null, "Started a text chat on the website through Edmunds CarCode. Answer in CarCode (the shopper is waiting there).", sales ? `CarCode sales #${sales}` : null].filter(Boolean).join("\n"),
+    viewUrl: link,
+  };
+}
+
 export function parseLead(email: LeadEmail): ParsedLead | null {
   const lead = parseLeadEmail(email);
   // A Carfax email with nobody's name, phone or email in it is not a lead (a notice or newsletter), so it isn't saved as one.
@@ -119,7 +134,9 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   }
   // Carfax sends its leads from its own addresses, and the subject doesn't always say "lead".
   const fromCarfax = /carfax/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject) && !/receipt|invoice|newsletter|webinar|unsubscribe/i.test(email.subject);
-  const kind = leadKind(email.subject) ?? (fromCarfax ? "inquiry" : null);
+  // Edmunds CarCode: a shopper started a text chat from the website ("Respond to a New Shopper from Edmunds CarCode").
+  const fromCarCode = /carcode\.com/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject);
+  const kind = leadKind(email.subject) ?? (fromCarfax || fromCarCode ? "inquiry" : null);
   if (!kind) return null;
   const provider = providerFor(email.from, email.subject);
   const lead = empty(kind, provider, typeFromSubject(email.subject, kind));
@@ -150,6 +167,7 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   const adfSource = containsAdf(email.text) ? email.text : email.html && containsAdf(htmlToText(email.html)) ? htmlToText(email.html) : null;
   if (adfSource) {
     const adf = parseAdf(adfSource);
+    if (fromCarCode) return { ...lead, ...adf, ...carCode(adf), provider: "Edmunds CarCode", type: "CarCode text chat" };
     return {
       ...lead,
       ...adf,

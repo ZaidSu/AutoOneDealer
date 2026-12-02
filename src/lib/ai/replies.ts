@@ -1,9 +1,10 @@
 // AI email replies to new leads: Claude writes a draft, a person approves it, AutoDash sends it from the
 // dealership Gmail to the customer's own address. Every draft and every sent email is kept in ai_replies.
-import { DEPOSIT_RULES, riskyPromise, shippingRule } from "@/lib/ai/status-rules";
+import { DEPOSIT_RULES, riskyPromise } from "@/lib/ai/status-rules";
+import { dealershipFacts } from "@/lib/ai/facts";
+export { dealershipFacts };
 import { guardReply } from "@/lib/ai/reply-guard";
 import { askClaude, aiConfigured } from "@/lib/ai/claude";
-import { DAYS } from "@/lib/ai/types";
 import { getAiTraining, getDealershipInfo } from "@/lib/ai/settings";
 import { canSendFrom } from "@/lib/auth/google";
 import { logActivity } from "@/lib/crm/queries";
@@ -11,9 +12,6 @@ import { readyDb, trace } from "@/lib/db";
 import { getSetting, setSetting } from "@/lib/db/data";
 import { aiStartDate, dataStartDate, dealership } from "@/lib/dealership";
 import { aiHoursOpen, aiHoursText, aiNextOpening } from "@/lib/ai/schedule";
-import { hoursBlock } from "@/lib/ai/hours-block";
-import { calendarTable, stamp } from "@/lib/ai/calendar";
-import { dayKey } from "@/lib/utils/time";
 import { withGmail } from "@/lib/gmail";
 import { loadGmailConnection } from "@/lib/gmail/connection";
 import { channelOn } from "@/lib/ai/switches";
@@ -128,38 +126,12 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
   return { drafted, sent, skipped, waiting: null };
 }
 
-/** Everything the AI knows about the dealership, as text for its instructions. Shared by every kind of reply. */
-export function dealershipFacts(info: Awaited<ReturnType<typeof getDealershipInfo>>, training: Awaited<ReturnType<typeof getAiTraining>>): string {
-  const hours = info.hours.map((h, i) => `${DAYS[i]}: ${h.closed ? "Closed" : `${h.open} to ${h.close}`}`).join("\n");
-  return `DEALERSHIP FACTS
-Name: ${dealership.name}
-Address: ${info.address || "not given"}
-Phone: ${info.phone || "not given"}
-Website: ${info.website || "not given"}
-Hours:
-${hours}
-${hoursBlock(info)}
-TODAY IS ${stamp(Date.now(), dealership.timeZone)}. CALENDAR (take every date from here, never work out a date yourself):
-${calendarTable(dayKey(Date.now(), dealership.timeZone), 21, info.specialDays)}
-Links:
-${info.links || "none"}
-Other details:
-${info.notes || "none"}
-
-DEALERSHIP INSTRUCTIONS
-${training.instructions || "none"}
-
-QUESTIONS CUSTOMERS ASK, WITH THE ANSWERS TO GIVE
-${training.qa.map((q) => `Q: ${q.question}\nA: ${q.answer}`).join("\n\n") || "none"}`;
-}
-
 async function writeReply(lead: Record<string, unknown>, info: Awaited<ReturnType<typeof getDealershipInfo>>, training: Awaited<ReturnType<typeof getAiTraining>>) {
   const offerUp = isOfferUp(lead.provider, lead.email);
   const system = offerUp ? `You write quick replies for ${dealership.name}, a used car dealership, to a customer who messaged about a car on OfferUp.
 ${OFFERUP_TEXT_RULES}
 ${DEPOSIT_RULES}
-${shippingRule(info.shippingPerMile)}
-- Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts and never add a sign-off.
+- Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts, never break the rules above from HOLDS to CARFAX, and never add a sign-off.
 "body" holds only the words the customer reads: never notes about the customer, the conversation or your thinking.
 Reply with only JSON: {"subject": "...", "body": "..."}` : `You write email replies for ${dealership.name}, a used car dealership, to customers who just sent a lead through a car listing site.
 Write like a friendly, professional salesperson at the dealership. Rules:
@@ -168,13 +140,12 @@ Write like a friendly, professional salesperson at the dealership. Rules:
 - Never make up prices, financing approvals, interest rates, trade-in values, or anything not in the facts. If you don't know, say a salesperson will confirm.
 - Availability: use the LIVE INVENTORY CHECK and the CARS ON OUR LOT list below. A car on the list is available; one the check says is not listed may be sold. If there is no check or list, say a salesperson will confirm it.
 ${DEPOSIT_RULES}
-${shippingRule(info.shippingPerMile)}
 - End by inviting them to come see the car, with a clear next step (reply with a time that works, or call). When you name a visit day, write the weekday and date exactly as in the CALENDAR.
 - Sign off as "The team at ${dealership.name}" with the dealership phone number if you have it.
 - If the customer wrote in Spanish, reply in Spanish.
 - If the lead is from OfferUp, the customer is chatting inside the OfferUp app: answer their question directly in 40 to 90 words, in a conversational tone, with no "thank you for your inquiry" opening.
 - If the lead is a financing pre-qualification (for example from Westlake Financial): congratulate them on being pre-qualified for that car, invite them to come in to finish the deal and see the car, and list what to bring if it's given. You may mention the down payment and monthly payment it shows, but always as pre-qualified estimates, never as a final approval, and don't mention the APR. For availability, follow the LIVE INVENTORY CHECK; if there is none, say the team will confirm.
-- Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts.
+- Follow the dealership's own instructions below over these defaults when they conflict, except never invent facts and never break the rules above from HOLDS to CARFAX.
 "body" holds only the words the customer reads: never notes about the customer, the conversation or your thinking.
 Reply with only JSON: {"subject": "...", "body": "..."}`;
   const stillForSale = await availabilityNote(lead.vehicle as string | null, { vin: lead.vin as string | null, stock: lead.stock as string | null, phone: info.phone });

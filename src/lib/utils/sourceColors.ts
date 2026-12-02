@@ -4,7 +4,9 @@ const KNOWN: [RegExp, string][] = [
   [/^cars\.com/i, "#6b2c91"],        // purple
   [/^autotrader/i, "#f08c00"],       // orange
   [/^cargurus/i, "#0ca678"],         // green
+  [/carcode/i, "#22b8cf"],          // light teal (before Edmunds)
   [/^edmunds/i, "#0b7285"],          // teal
+  [/^carfax/i, "#1c3f94"],           // navy
   [/^carsforsale/i, "#c2255c"],      // raspberry
   [/^facebook/i, "#1877f2"],         // blue
   [/^carzing/i, "#fab005"],          // yellow

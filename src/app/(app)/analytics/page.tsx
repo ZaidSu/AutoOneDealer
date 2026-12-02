@@ -8,7 +8,10 @@ import ReviewsSection from "@/components/analytics/ReviewsSection";
 import DbNotice from "@/components/ui/DbNotice";
 import PageHeader from "@/components/ui/PageHeader";
 import { replyStats } from "@/lib/ai/replies";
-import { analytics, type AnalyticsData } from "@/lib/crm/analytics";
+import { analytics, getSourceCosts, sourceNumbers, type AnalyticsData } from "@/lib/crm/analytics";
+import { judgeSources } from "@/lib/crm/source-verdict";
+import SourcesReport from "@/components/analytics/SourcesReport";
+import { can } from "@/lib/auth/access";
 import { dbState, fresh } from "@/lib/db";
 import { listReps } from "@/lib/db/data";
 import { dataStartLabel, dealership, notBeforeStart } from "@/lib/dealership";
@@ -27,11 +30,12 @@ export const maxDuration = 45;
 
 const RANGES = { "1": "Today", "7": "Last 7 days", "30": "Last 30 days", all: "Everything" } as const;
 type Range = keyof typeof RANGES;
-const TABS = { overview: "Overview", leads: "Leads", sales: "Sales", reviews: "Reviews", team: "Team", ai: "AI" } as const;
+const TABS = { overview: "Overview", leads: "Leads", sources: "Keep or drop?", sales: "Sales", reviews: "Reviews", team: "Team", ai: "AI" } as const;
 type Tab = keyof typeof TABS;
 const TAB_NOTE: Record<Tab, string> = {
   overview: "The big numbers, all in one place.",
   leads: "Where customers come from and when.",
+  sources: "Each lead source: what it brought in, what it cost, and whether it is worth keeping.",
   sales: "Credit applications, purchases, and the cars that sold.",
   reviews: "Customer reviews. Not affected by the date range.",
   team: "How each salesperson is doing.",
@@ -40,7 +44,7 @@ const TAB_NOTE: Record<Tab, string> = {
 const tz = dealership.timeZone;
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requirePageStaff();
+  const staff = await requirePageStaff();
   const params = await searchParams;
   const range: Range = params.range && params.range in RANGES ? (params.range as Range) : "all";
   const tab: Tab = params.tab && params.tab in TABS ? (params.tab as Tab) : "overview";
@@ -76,7 +80,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <>
       {header}
       <Suspense key={`${tab}-${range}`} fallback={<TabSkeleton />}>
-        <TabContent tab={tab} range={range} since={since} days={days} state={state} />
+        <TabContent tab={tab} range={range} since={since} days={days} state={state} canEdit={can.editAiSettings(staff.role)} />
       </Suspense>
     </>
   );
@@ -130,7 +134,7 @@ async function SalesCars({ range }: { range: Range }) {
   );
 }
 
-type TabProps = { tab: Tab; range: Range; since: Date; days: number; state: Awaited<ReturnType<typeof dbState>> };
+type TabProps = { tab: Tab; range: Range; since: Date; days: number; state: Awaited<ReturnType<typeof dbState>>; canEdit: boolean };
 
 /** What's under the tabs. Loaded on its own, so a slow query never holds up the tabs or the date buttons, and a failure shows a message right here. */
 async function TabContent(props: TabProps) {
@@ -146,13 +150,18 @@ async function TabContent(props: TabProps) {
   }
 }
 
-async function TabBody({ tab, range, since, days, state }: TabProps) {
+async function TabBody({ tab, range, since, days, state, canEdit }: TabProps) {
   const today = dayKey(Date.now(), tz);
   const dbReady = true;
   if (tab === "reviews") {
     // Pick up any new review emails (at most every 30 minutes; the first time it reads them all). Never holds the page up for long.
     await Promise.race([syncReviews().catch(() => undefined), new Promise((r) => setTimeout(r, 6000))]);
     return <><ReviewsSection stats={await reviewStats(tz).catch(() => null)} /></>;
+  }
+  if (tab === "sources") {
+    const [list, costs] = await fresh("Lead sources", () => Promise.all([sourceNumbers(since), getSourceCosts()]));
+    const rows = judgeSources(list, costs, days);
+    return <SourcesReport rows={rows} costs={costs} canEdit={canEdit} rangeLabel={RANGES[range]} color={Object.fromEntries(rows.map((r) => [r.source, sourceColor(r.source)]))} />;
   }
   if (tab === "ai") {
     const aiDays = range === "all" ? 365 : Number(range);

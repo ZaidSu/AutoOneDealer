@@ -23,6 +23,13 @@ function value(xml: string | null, name: string, attr?: string): string | null {
   return null;
 }
 
+/** "ANGELA  Jordan " -> "Angela Jordan" (a name typed in all capitals or all small letters is fixed; "McDonald" is left alone). */
+export function niceName(raw: string | null): string | null {
+  const t = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  return t.split(" ").map((w) => (w === w.toUpperCase() || w === w.toLowerCase() ? w.toLowerCase().replace(/(^|[-'’])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : w)).join(" ");
+}
+
 export type AdfLead = {
   name: string | null;
   phone: string | null;
@@ -45,14 +52,19 @@ export function parseAdf(raw: string): AdfLead {
   const full = value(contact, "name", 'part="full"') ?? value(contact, "name");
   const city = value(contact, "city");
   const region = value(contact, "regioncode");
-  const car = [value(vehicle, "year"), value(vehicle, "make"), value(vehicle, "model")].filter(Boolean).join(" ");
-  const comments = value(block(xml, "customer"), "comments");
+  const zip = value(contact, "postalcode");
+  // The trim matters for finding the exact car on the lot ("Impala" vs "Impala Premier").
+  const model = value(vehicle, "model");
+  const trim = value(vehicle, "trim");
+  const car = [value(vehicle, "year"), value(vehicle, "make"), model, trim && !(model ?? "").toLowerCase().includes(trim.toLowerCase()) ? trim : null].filter(Boolean).join(" ");
+  // Listing sites' own lines ("Lead provided by carfax.com.") aren't the customer talking.
+  const comments = value(block(xml, "customer"), "comments")?.split(/\n/).filter((l) => !/^\s*(lead provided by|this lead was sent by|powered by)\b/i.test(l)).join("\n").trim() || null;
 
   return {
-    name: [first, last].filter(Boolean).join(" ") || full,
+    name: niceName([first, last].filter(Boolean).join(" ") || full),
     phone: normalizePhone(value(contact, "phone")),
     email: value(contact, "email")?.toLowerCase() ?? null,
-    location: city ? [city, region].filter(Boolean).join(", ") : null,
+    location: city ? `${[city, region].filter(Boolean).join(", ")}${zip && /^\d{5}/.test(zip) ? ` ${zip.slice(0, 5)}` : ""}` : zip && /^\d{5}/.test(zip) ? zip.slice(0, 5) : null,
     vehicle: car || null,
     vin: value(vehicle, "vin"),
     stock: value(vehicle, "stock"),

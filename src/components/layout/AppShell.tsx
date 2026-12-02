@@ -40,6 +40,7 @@ const NAV: (NavEntry | NavHeading)[] = [
   { href: "/follow-ups", label: "Follow-ups", icon: "appointments", tone: "#ff8a3d" },
   { heading: "Dealership" },
   { href: "/inventory", label: "Inventory", icon: "store", tone: "#4dabf7" },
+  { href: "/sales", label: "Sales", icon: "credit", tone: "#d7163b" },
   { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#f06595" },
   { href: "/analytics", label: "Analytics", icon: "analytics", tone: "#38d98a" },
   {
@@ -53,13 +54,6 @@ const NAV: (NavEntry | NavHeading)[] = [
     ],
   },
 ];
-// Registration is its own small area with its own menu: no leads, no AI setup, just stickers and sales.
-const REG_NAV: NavEntry[] = [
-  { href: "/home", label: "Back to Home", icon: "home", tone: "#f08c00" },
-  { href: "/registration", label: "Registrations", icon: "registration", tone: "#0ca7a0" },
-  { href: "/registration/sales", label: "Recent sales", icon: "store", tone: "#2f6fed" },
-  { href: "/registration/sales#log-sale", label: "Log a sale", icon: "credit", tone: "#d7163b" },
-];
 const FOOTER: NavItem[] = [
   { href: "/billing", label: "Billing", icon: "credit", tone: "#12a150" },
   { href: "/settings", label: "Settings", icon: "settings", tone: "#8792ad" },
@@ -72,7 +66,7 @@ const OPEN_KEY = "ad:nav-open3";
 
 const isHeading = (e: NavEntry | NavHeading): e is NavHeading => "heading" in e;
 const isGroup = (e: NavEntry | NavHeading): e is NavGroup => "items" in e;
-const ALL_HREFS = [...NAV, ...REG_NAV].flatMap((e) => (isHeading(e) ? [] : isGroup(e) ? e.items.map((i) => i.href) : [e.href])).concat(FOOTER.map((i) => i.href));
+const ALL_HREFS = [...NAV].flatMap((e) => (isHeading(e) ? [] : isGroup(e) ? e.items.map((i) => i.href) : [e.href])).concat(FOOTER.map((i) => i.href));
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 /** The link for the page you're on. When two links both match (like /ai/emails and /ai/emails/history), only the longer one lights up. */
 const isActive = (pathname: string, href: string) => under(pathname, href) && !ALL_HREFS.some((h) => h.length > href.length && under(pathname, h));
@@ -85,7 +79,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const dealershipName = me?.dealershipName ?? "Auto One Motors";
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const regMode = pathname === "/registration" || pathname.startsWith("/registration/");
 
   // Shortly after any page opens, fetch the Dashboard and Customers data into the browser's saved copy.
   useEffect(() => {
@@ -121,14 +114,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div className="flex h-16 shrink-0 items-center px-5">
-          <Brand dealershipName={regMode ? "Registration" : dealershipName} />
+          <Brand dealershipName={dealershipName} />
         </div>
         <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
-          <Nav pathname={pathname} regMode={regMode} />
+          <Nav pathname={pathname} />
         </nav>
         <div className="shrink-0 border-t border-white/10 px-3 py-3">
           <ul className="space-y-0.5">
-            {(regMode ? [] : FOOTER).filter((item) => (item.href !== "/billing" || me?.role === "owner" || me?.role === "developer") && (item.href !== "/developer" || me?.role === "developer"))
+            {FOOTER.filter((item) => (item.href !== "/billing" || me?.role === "owner" || me?.role === "developer") && (item.href !== "/developer" || me?.role === "developer"))
               .map((item) => <li key={item.href}><NavLink item={item} active={isActive(pathname, item.href)} /></li>)}
           </ul>
           <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/[0.07] px-3 py-2.5 ring-1 ring-white/10">
@@ -157,7 +150,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
         <div className="flex items-center gap-3 px-5 pt-5 sm:px-8 lg:px-12 lg:pt-7">
-          {regMode ? <div className="flex-1" /> : <CommandSearch />}
+          <CommandSearch />
           {me?.canPreview && <ViewAsMenu current={me.viewAs ?? null} />}
         </div>
         <main className="min-w-0 px-5 pt-6 pb-12 sm:px-8 lg:px-12">{children}</main>
@@ -177,12 +170,12 @@ function Brand({ dealershipName }: { dealershipName: string }) {
   );
 }
 
-function Nav({ pathname, regMode }: { pathname: string; regMode: boolean }) {
+function Nav({ pathname }: { pathname: string }) {
   // The sidebar numbers wait a few seconds after the page opens, so the page's own data gets the database first.
   const [countsReady, setCountsReady] = useState(false);
   useEffect(() => { const t = setTimeout(() => setCountsReady(true), 3500); return () => clearTimeout(t); }, []);
-  const todoCount = useLive<{ count: number; urgent?: number }>("/api/todo/count", { every: 3 * 60_000, enabled: countsReady && !regMode }).data;
-  const inventoryCount = useLive<{ count: number }>("/api/inventory/count", { every: 5 * 60_000, enabled: countsReady && !regMode }).data;
+  const todoCount = useLive<{ count: number; urgent?: number }>("/api/todo/count", { every: 3 * 60_000, enabled: countsReady }).data;
+  const inventoryCount = useLive<{ count: number }>("/api/inventory/count", { every: 5 * 60_000, enabled: countsReady }).data;
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(DEFAULT_OPEN);
   // Remember which groups each person keeps open.
   useEffect(() => {
@@ -196,7 +189,7 @@ function Nav({ pathname, regMode }: { pathname: string; regMode: boolean }) {
 
   return (
     <ul className="space-y-0.5">
-      {(regMode ? REG_NAV : NAV).map((entry) => {
+      {NAV.map((entry) => {
         if (isHeading(entry)) return <li key={entry.heading} className="px-3 pt-5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#6f7aa0]" aria-hidden>{entry.heading}</li>;
         if (!isGroup(entry)) return <li key={entry.href}><NavLink item={entry} active={isActive(pathname, entry.href)} badge={entry.href === "/todo" ? todoCount?.count : entry.href === "/inventory" ? inventoryCount?.count : undefined} urgent={entry.href === "/todo" || entry.href === "/inventory"} /></li>;
         const hasActive = entry.items.some((i) => isActive(pathname, i.href));

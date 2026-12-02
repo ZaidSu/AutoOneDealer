@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import TextThread from "@/components/customers/TextThread";
 
-export type FollowItem = { id: string; kind: "checkin" | "staff" | "registration"; who: string; detail: string; dayLabel: string; state: "scheduled" | "due" | "overdue" | "sent"; customerKey: string | null; href: string };
+export type FollowItem = { id: string; kind: "checkin" | "staff"; who: string; detail: string; dayLabel: string; state: "scheduled" | "due" | "overdue" | "sent"; customerKey: string | null; href: string };
 
 const KIND = {
   checkin: { label: "Check-in text", chip: "bg-grape-soft text-[#4d2bb3]", bar: "#7048e8" },
   staff: { label: "Follow-up", chip: "bg-azure-soft text-[#1f4fb8]", bar: "#2f6fed" },
-  registration: { label: "Registration reminder", chip: "bg-lagoon-soft text-[#07706b]", bar: "#0ca7a0" },
 } as const;
 const STATE = {
   scheduled: ["Scheduled", "bg-paper text-muted ring-1 ring-line"], due: ["Due now", "bg-sun-soft text-[#8a5300]"],

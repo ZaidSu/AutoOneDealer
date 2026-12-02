@@ -1,16 +1,16 @@
 "use client";
-// The one "Record a sale" form, used on the Inventory page (in a pop-up) and on Registration → Recent sales.
+// The one "Record a sale" form, used on the Inventory page (in a pop-up) and on the Sales page.
 // Find the car on the lot (or add one that isn't listed), the price and day, the main buyer, and an optional co-buyer.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { logSaleAction } from "@/app/actions";
-import type { LotCar } from "@/lib/registration/sales";
+import type { LotCar } from "@/lib/sales";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 export default function RecordSaleForm({ lot, today, onSaved }: { lot: LotCar[]; today: string; onSaved?: () => void }) {
   const router = useRouter();
-  const blank = { carId: "", car: "", vin: "", price: "", date: today, name: "", phone: "", coName: "", coPhone: "", deferred: false };
+  const blank = { carId: "", car: "", vin: "", price: "", date: today, name: "", phone: "", coName: "", coPhone: "" };
   const [f, setF] = useState(blank);
   const [manual, setManual] = useState(false); // the car isn't on the lot: type it in
   const [hasCo, setHasCo] = useState(false);
@@ -99,7 +99,6 @@ export default function RecordSaleForm({ lot, today, onSaved }: { lot: LotCar[];
         </div>
       </div>
 
-      <label className="mt-4 flex items-center gap-2 font-medium"><input type="checkbox" className="size-4 accent-signal" checked={f.deferred} onChange={(e) => setF({ ...f, deferred: e.target.checked })} /> Deferred payment</label>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-red" disabled={pending} onClick={save}>{pending ? "Saving…" : "Save this sale"}</button>
         {msg && <p role={msg.ok ? "status" : "alert"} className={`text-[15px] font-medium ${msg.ok ? "text-go-dark" : "text-signal"}`}>{msg.text}</p>}
