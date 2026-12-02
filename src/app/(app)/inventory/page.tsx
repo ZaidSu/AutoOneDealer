@@ -43,7 +43,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
 
       <ConfirmMissing cars={sheet.pending} sheetAt={sheet.at} />
 
-      <section aria-labelledby="keep-up" className="panel mb-6 flex flex-wrap items-center justify-between gap-4 p-5">
+      <section data-tour="inv-sheet" aria-labelledby="keep-up" className="panel mb-6 flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="max-w-xl">
           <h2 id="keep-up" className="text-[17px] font-semibold">Keep the lot up to date</h2>
           <p className="mt-1 text-sm text-muted">Upload the inventory sheet PDF from CarsForSale. Every car in it is on the lot, prices and VINs are updated, and any car missing from it comes off the lot (you then pick Sold or Remove).</p>
@@ -73,7 +73,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
         <p className="mt-2 text-sm text-muted">{stats.soldUnknown} car{stats.soldUnknown === 1 ? " was" : "s were"} already marked Sold when AutoDash first saw {stats.soldUnknown === 1 ? "it" : "them"}, so there's no sale date or price. Click Not sold to put one back on the lot, or add its real sale with Add a past sale.</p>
       )}
 
-      <section aria-labelledby="lot" className="mt-8">
+      <section data-tour="inv-lot" aria-labelledby="lot" className="mt-8">
         <h2 id="lot" className="mb-1 text-lg font-semibold">On the lot <span className="text-muted">{q ? `${shown.length} of ${lot.length}` : lot.length}</span></h2>
         <p className="mb-3 text-sm text-muted">Copied from your website. When a car disappears from the website it moves to Sold on its own. Sold by hand sooner? Use Mark sold. A car that isn't yours (it's on the website for someone else)? Use Delete.</p>
         <form method="get" className="mb-3 flex gap-2">
@@ -86,7 +86,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
         )}
       </section>
 
-      <section aria-labelledby="sold" className="mt-10">
+      <section data-tour="inv-sold" aria-labelledby="sold" className="mt-10">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="sold" className="text-lg font-semibold">Sold <span className="text-muted">{stats.sold}</span></h2>

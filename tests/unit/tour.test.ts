@@ -9,7 +9,7 @@ test("every tour stop points at a real menu item or top bar control", () => {
   const links = new Set([...shell.matchAll(/href: "(\/[^"?#]*)"/g)].map((m) => m[1]));
   const groups = new Set([...shell.matchAll(/id: "([a-z]+)", label:/g)].map((m) => `group-${m[1]}`));
   const fixed = new Set([...shell.matchAll(/data-tour="([a-z]+)"/g)].map((m) => m[1]));
-  const pageFiles: Record<string, string> = { "/home": "src/components/today/TodayView.tsx", "/todo": "src/components/todo/TodoList.tsx", "/dashboard": "src/components/dashboard/DashboardView.tsx" };
+  const pageFiles: Record<string, string> = { "/home": "src/components/today/TodayView.tsx", "/todo": "src/components/todo/TodoList.tsx", "/dashboard": "src/components/dashboard/DashboardView.tsx", "/inventory": "src/app/(app)/inventory/page.tsx", "/deals": "src/components/deals/DealsView.tsx" };
   for (const stop of TOUR) {
     if (!stop.target) continue;
     if (stop.page && stop.target !== "tour") {

@@ -77,7 +77,7 @@ export default function DealsView({ initial, reps, startView, startNew }: { init
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="View" className="segmented">
+        <nav data-tour="deals-views" aria-label="View" className="segmented">
           {(["board", "list", "dashboard"] as View[]).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => changeView(v)}>{v === "board" ? "Board" : v === "list" ? "List" : "Dashboard"}</button>
           ))}
@@ -87,7 +87,7 @@ export default function DealsView({ initial, reps, startView, startNew }: { init
         </button>
       </div>
       {view !== "dashboard" && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div data-tour="deals-filters" className="mb-4 flex flex-wrap items-center gap-2">
           <div className="choice-row" role="group" aria-label="Funding">
             {filters.map((f) => (
               <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -164,7 +164,7 @@ function Board({ byStage, repName, onOpen, onMove, onAdd }: {
 
   return (
     <div className="-mx-4 overflow-x-auto px-4 pb-4 sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10">
-      <div className="flex min-w-max gap-4">
+      <div data-tour="deals-board" className="flex min-w-max gap-4">
         {STAGES.map((s) => {
           const list = byStage.get(s.id) ?? [];
           const others = list.filter((d) => d.id !== dragId);

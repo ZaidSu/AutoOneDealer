@@ -10,7 +10,7 @@ export type TourStop = {
 };
 
 export const TOUR: TourStop[] = [
-  { target: null, title: "Welcome to AutoDash", body: "This tour opens the three pages you'll use most, Home, To do and Dashboard, and then shows where everything else is. About 2 minutes. Use Next and Back, or the arrow keys." },
+  { target: null, title: "Welcome to AutoDash", body: "This tour opens the pages you'll use most (Home, To do, Dashboard, Inventory and Deals) and then shows where everything else is. About 3 minutes. Use Next and Back, or the arrow keys." },
 
   // Home
   { page: "/home", target: "home-figures", title: "Home: start your day here", body: "Home opens every time you sign in. These numbers cover everything since 6 PM yesterday: how many people the AI talked to, the texts and emails it sent, and how many replies are waiting for you to check (in red)." },
@@ -25,12 +25,20 @@ export const TOUR: TourStop[] = [
   { page: "/dashboard", target: "dash-todo", title: "The top of your To do", body: "The first few people who need you, with a Call button. See all opens the full To do list." },
   { page: "/dashboard", target: "dash-overnight", title: "Since last night", body: "Every new lead and credit application that came in overnight, with where it came from and how to reach them." },
 
+  // Inventory
+  { page: "/inventory", target: "inv-lot", title: "Inventory: the cars on the lot", body: "Every car on your website, copied automatically. Search by make, model, year or VIN. On each car: Deposit marks it spoken for, so the AI stops offering it; Mark sold records the sale; Delete is for a car that isn't yours. The blue CARFAX tag opens that car's report, the same link the AI sends customers." },
+  { page: "/inventory", target: "inv-sheet", title: "Keep the lot up to date", body: "Upload the inventory sheet PDF from CarsForSale. Prices and VINs update, and any car missing from the sheet comes off the lot (you then pick Sold or Remove)." },
+  { page: "/inventory", target: "inv-sold", title: "Sold cars", body: "Cars that sold, with the price, date and buyer. A car that leaves your website moves here on its own. Add a past sale adds one by hand." },
+
+  // Deals
+  { page: "/deals", target: "deals-board", title: "Deals: where every deal stands", body: "Each card is a deal: the customer, the car, the lender and the salesperson. Drag a card to Working, Pending, Done deal or Dead deal as it moves along. Click a card to change it or add notes; + Add deal starts a new one." },
+  { page: "/deals", target: "deals-filters", title: "Funded or not", body: "Westlake's funding emails mark done deals Funded, or On hold with the reason (like a compliance hold and who to call), by themselves. Use these buttons to see only the deals not funded yet, on hold, or funded, or search by name, car, VIN or app #." },
+  { page: "/deals", target: "deals-views", title: "Board, List and Dashboard", body: "List shows the same deals as a table with the net check totals. Dashboard has the numbers: deals by stage, funding totals, deals per salesperson and everything on hold." },
+
   // Where everything else is
   { target: "group-texts", inMenu: true, title: "Texts", body: "Every text conversation with customers. The AI answers by itself. Anything it isn't sure about waits as a draft, so you can send it, change it or delete it." },
   { target: "/leads", inMenu: true, title: "Leads", body: "Every lead email in one list: Cars.com, CarGurus, Edmunds, Carfax, Autotrader, OfferUp and more." },
   { target: "/customers", inMenu: true, title: "Customers", body: "Each customer's full page: their texts and emails, the car they want, their salesperson, notes and status." },
-  { target: "/inventory", inMenu: true, title: "Inventory", body: "Every car on your website, read automatically. Mark a car Sold or Deposit taken and the AI stops offering it." },
-  { target: "/deals", inMenu: true, title: "Deals", body: "Every deal and where it stands: Working, Pending, Done deal or Dead deal. Westlake's funding emails mark deals Funded or On hold by themselves." },
   { target: "/appointments", inMenu: true, title: "Appointments", body: "Customer visits for the whole team. Visits the AI books show up here, and the team gets a text." },
   { target: "group-more", inMenu: true, title: "Teach the AI", body: "Under Other: Train your AI (how it talks and what to say) and Dealership info (hours, address, holidays, links). The AI follows changes right away." },
   { target: "search", title: "Find a customer", body: "Search anyone by name, phone, email or car. Press Ctrl and K together to open it from anywhere." },

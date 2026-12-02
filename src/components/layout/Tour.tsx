@@ -57,7 +57,8 @@ export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => 
       if (!r) { setBox(null); return; }
       // A tall part (a long list) is lit up only where it is on screen.
       const top = Math.max(r.top - PAD, 52), bottom = Math.min(r.bottom + PAD, window.innerHeight - 6);
-      setBox(bottom - top > 20 ? { top, left: r.left - PAD, width: r.width + PAD * 2, height: bottom - top } : null);
+      const left = Math.max(r.left - PAD, 4), right = Math.min(r.right + PAD, window.innerWidth - 4);
+      setBox(bottom - top > 20 && right - left > 20 ? { top, left, width: right - left, height: bottom - top } : null);
     };
     setBox(null);
     const started = Date.now();
@@ -71,7 +72,7 @@ export default function Tour({ setMenuOpen }: { setMenuOpen: (open: boolean) => 
       }
       // Still loading: keep looking for a while. Already on the page but hidden (a button phones don't show): don't wait.
       const hidden = stop.target ? document.querySelector(`[data-tour="${CSS.escape(stop.target)}"]`) : null;
-      if (stop.target && !hidden && Date.now() - started < 9000) { timer = setTimeout(look, 150); return; }
+      if (stop.target && !hidden && Date.now() - started < 6000) { timer = setTimeout(look, 150); return; }
       measure(); // not on this screen (or no target): the card sits in the middle
     };
     timer = setTimeout(look, small && stop.inMenu ? 260 : 40);
