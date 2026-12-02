@@ -60,7 +60,7 @@ export default function CommandSearch({ dark = false, compact = false }: { dark?
       </button>}
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onClick={() => setOpen(false)}>
-          <div role="dialog" aria-modal aria-label="Find a customer" className="card toast w-full max-w-xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal aria-label="Find a customer" className="card toast w-full max-w-xl overflow-hidden text-ink shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 border-b border-line px-4">
               <Icon name="search" className="size-5 text-muted" />
               <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, phone, email or car"
@@ -69,7 +69,7 @@ export default function CommandSearch({ dark = false, compact = false }: { dark?
                   if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
                   if (e.key === "Enter") go(hits[active]);
                 }}
-                className="h-14 flex-1 bg-transparent text-[17px] outline-none" aria-label="Search customers" />
+                className="h-14 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-faint" aria-label="Search customers" />
               {loading && <span aria-hidden className="lane-loader h-1 w-10 rounded-full" />}
             </div>
             <ul role="listbox" className="max-h-[50vh] overflow-y-auto py-1">

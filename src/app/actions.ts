@@ -1170,41 +1170,41 @@ export async function undoSaleAction(customerKey: string): Promise<ActionResult>
   return { ok: true, message: back ? "Removed. The car is back on the lot and the customer is no longer marked as a buyer." : "Removed. The customer is no longer marked as a buyer." };
 }
 
-// ---- Allocations (Inventory -> Allocations): the board of car requests ----
-type AllocationForm = import("@/lib/allocations/rules").AllocationInput;
-export async function saveAllocationAction(id: number | null, input: AllocationForm): Promise<ActionResult & { item?: import("@/lib/allocations/rules").Allocation }> {
+// ---- Deals: the board of deals (working, pending, done, dead) and their lender funding ----
+type DealForm = import("@/lib/deals/rules").DealInput;
+export async function saveDealAction(id: number | null, input: DealForm): Promise<ActionResult & { item?: import("@/lib/deals/rules").Deal }> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  const { cleanAllocation } = await import("@/lib/allocations/rules");
-  const checked = cleanAllocation(input ?? {}, { creating: !id });
+  const { cleanDeal } = await import("@/lib/deals/rules");
+  const checked = cleanDeal(input ?? {}, { creating: !id });
   if (!checked.ok) return fail(checked.error);
   try {
-    const store = await import("@/lib/allocations/store");
-    const item = id ? await store.updateAllocation(Number(id), checked.value) : await store.createAllocation(checked.value, staff.name);
-    if (!item) return fail("That request was already deleted.");
-    revalidatePath("/allocations");
+    const store = await import("@/lib/deals/store");
+    const item = id ? await store.updateDeal(Number(id), checked.value) : await store.createDeal(checked.value, staff.name);
+    if (!item) return fail("That deal was already deleted.");
+    revalidatePath("/deals");
     return { ok: true, message: id ? "Saved." : "Added.", item };
   } catch { return NO_DB; }
 }
 
-export async function moveAllocationAction(id: number, section: string, beforeId: number | null, afterId: number | null): Promise<ActionResult> {
+export async function moveDealAction(id: number, stage: string, beforeId: number | null, afterId: number | null): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  const { sectionOf } = await import("@/lib/allocations/rules");
+  const { stageOf } = await import("@/lib/deals/rules");
   try {
-    const moved = await (await import("@/lib/allocations/store")).moveAllocation(Number(id), sectionOf(section), beforeId === null ? null : Number(beforeId), afterId === null ? null : Number(afterId));
-    if (!moved) return fail("That request was already deleted.");
-    revalidatePath("/allocations");
+    const moved = await (await import("@/lib/deals/store")).moveDeal(Number(id), stageOf(stage), beforeId === null ? null : Number(beforeId), afterId === null ? null : Number(afterId));
+    if (!moved) return fail("That deal was already deleted.");
+    revalidatePath("/deals");
     return { ok: true };
   } catch { return NO_DB; }
 }
 
-export async function deleteAllocationAction(id: number): Promise<ActionResult> {
+export async function deleteDealAction(id: number): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
   try {
-    await (await import("@/lib/allocations/store")).deleteAllocation(Number(id));
-    revalidatePath("/allocations");
+    await (await import("@/lib/deals/store")).deleteDeal(Number(id));
+    revalidatePath("/deals");
     return { ok: true, message: "Deleted." };
   } catch { return NO_DB; }
 }

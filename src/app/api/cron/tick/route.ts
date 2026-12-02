@@ -50,6 +50,16 @@ export async function GET(req: NextRequest) {
     report.leads = `failed: ${error instanceof Error ? error.message : "unknown"}`;
     // Taking too long once is not a broken connection, so this does not change the saved Gmail state.
   }
+  // Lender funding emails (Westlake): funded or on hold, onto the Deals board. A cheap search; a few emails opened per run.
+  try {
+    if (left() > 20_000) {
+      const { syncFundingEmails } = await import("@/lib/deals/sync");
+      const funding = await within(Math.min(10_000, left() - 10_000), withGmail((gmail) => syncFundingEmails(gmail, { max: 6, deadline: Date.now() + 8_000 }), undefined, "background"));
+      if (funding.status === "ok" && funding.data.checked) report.funding = funding.data;
+    }
+  } catch (error) {
+    report.funding = `failed: ${error instanceof Error ? error.message : "unknown"}`;
+  }
   // The update emails come right after the lead import and BEFORE the slow AI-writing steps below. Those can take most of this
   // run's 60 seconds, and a timer run that is cut off never reaches anything after them (which is why updates went missing).
   try {

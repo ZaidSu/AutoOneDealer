@@ -247,6 +247,44 @@ alter table inventory add column if not exists deposit_at timestamptz;
 alter table inventory add column if not exists deposit_by text;
 -- v29: a sale can have a co-buyer; they are their own customer (so the AI follows up with both) tied to the main buyer
 alter table customers add column if not exists co_buyer_of text;
+-- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
+create table if not exists deals (
+  id bigserial primary key,
+  customer_name text not null,
+  customer_key text,
+  phone text,
+  vehicle text,
+  vin text,
+  stage text not null default 'working',
+  funding text not null default 'none',
+  lender text,
+  app_number text,
+  amount_financed numeric(12,2),
+  net_check numeric(12,2),
+  hold_reason text,
+  funded_at timestamptz,
+  funding_email_at timestamptz,
+  rep_id integer references reps(id) on delete set null,
+  notes text not null default '',
+  position double precision not null default 1000,
+  stage_at timestamptz not null default now(),
+  from_email boolean not null default false,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists deals_lender_app on deals (lower(lender), app_number) where app_number is not null and lender is not null;
+create index if not exists deals_stage on deals (stage, position);
+create index if not exists deals_vin on deals (vin) where vin is not null;
+alter table deals enable row level security;
+create table if not exists deal_emails (
+  message_id text primary key,
+  deal_id bigint,
+  kind text,
+  received_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table deal_emails enable row level security;
 -- v31: each car's own CARFAX report link, read from the website's "Show me the CARFAX" badge
 alter table inventory add column if not exists carfax_url text;
 -- v30: Edmunds CarCode leads are counted as Edmunds (one source, not two)
