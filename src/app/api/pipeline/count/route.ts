@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if ((await dbState()) !== "ready") return NextResponse.json({ count: 0 });
   try {
     const c = await pipelineCounts();
-    return NextResponse.json({ count: c.new + c.urgent + c.followUp, ...c });
+    return NextResponse.json({ count: c.urgent + c.followUp, ...c });
   } catch {
     return NextResponse.json({ count: 0 });
   }

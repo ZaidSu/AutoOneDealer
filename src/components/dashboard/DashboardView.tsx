@@ -16,7 +16,7 @@ type Data = {
   state: "ready" | "unreachable" | "not_configured"; dbReady: boolean; tz: string; greeting: string; firstName: string;
   problems: string[]; since: number; counts: { leads: number; applications: number } | null; latest: Lead[];
   replies?: { gmailId: string; customerKey: string | null; name: string | null; email: string; subject: string; body: string; at: number }[];
-  pipeline?: { new: number; urgent: number; followUp: number; top: (PipelineCard & { repName: string | null })[] } | null;
+  pipeline?: { urgent: number; followUp: number; top: (PipelineCard & { repName: string | null })[] } | null;
   appointmentsToday: Appt[] | null; ai: { enabled: boolean; emails: number; waiting?: number; texts: number };
 };
 
@@ -74,7 +74,6 @@ export default function DashboardView() {
           <p className="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-1 text-sm">
             <span><span className="font-semibold text-signal">{data.pipeline.urgent}</span> urgent</span>
             <span><span className="font-semibold">{data.pipeline.followUp}</span> to follow up</span>
-            <span><span className="font-semibold">{data.pipeline.new}</span> new</span>
           </p>
         )}
         {(data.pipeline?.top.length ?? 0) === 0 ? (
@@ -85,11 +84,11 @@ export default function DashboardView() {
               <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="font-semibold">
-                    <Link href={`/customers/${encodeURIComponent(row.key)}`} className="hover:text-signal hover:underline">{displayName(row.name) || (row.phone ? formatPhone(row.phone) : "Customer")}</Link>
+                    <Link href={row.key.startsWith("l-") ? "/pipeline" : `/customers/${encodeURIComponent(row.key)}`} className="hover:text-signal hover:underline">{displayName(row.name) || (row.phone ? formatPhone(row.phone) : "Customer")}</Link>
                     {row.vehicle && <span className="ml-2 text-sm font-normal text-muted">{row.vehicle}</span>}
                   </p>
                   <p className="truncate text-sm text-muted">
-                    <span className={`font-semibold ${row.stage === "urgent" ? "text-signal" : "text-ink"}`}>{row.stage === "urgent" ? "Urgent" : row.stage === "follow_up" ? "Follow up" : "New"}:</span> {row.reason ?? ""}{row.repName ? ` · ${row.repName}` : ""}
+                    <span className={`font-semibold ${row.stage === "urgent" ? "text-signal" : "text-ink"}`}>{row.stage === "urgent" ? "Urgent" : "Follow up"}:</span> {row.reason ?? ""}{row.repName ? ` · ${row.repName}` : ""}
                   </p>
                 </div>
                 {row.phone && <a href={`tel:+1${row.phone}`} className="btn btn-sm">Call</a>}

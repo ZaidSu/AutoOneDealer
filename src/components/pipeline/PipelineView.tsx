@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { addPipelineAction, followedUpAction, movePipelineAction, pipelineHistoryAction, removePipelineAction, setPipelineRepAction } from "@/app/actions";
 import {
-  CAN_FOLLOW_UP, describeEvent, FOLLOW_UP_NOTES, isOverdue, pipelineTotals, QUICK_REASONS, RANGES, rangeStart, sortColumn, STAGES, stageStyle,
+  CAN_FOLLOW_UP, describeEvent, FOLLOW_UP_NOTES, isLeadOnly, isOverdue, pipelineTotals, QUICK_REASONS, RANGES, rangeStart, sortColumn, STAGES, stageStyle,
   type PipelineCard, type PipelineEvent, type RangeId, type StageId,
 } from "@/lib/pipeline/rules";
 import { displayName, formatPhone } from "@/lib/utils/format";
@@ -81,7 +81,7 @@ export default function PipelineView({ initial, events, reps, startView, startRa
       {error && <p role="alert" className="mb-3 rounded-md bg-signal-soft px-3 py-2 text-[15px] font-medium text-signal">{error}</p>}
 
       {/* The counts at the top: how many in each column. */}
-      <div data-tour="pipe-counts" className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div data-tour="pipe-counts" className="mb-4 grid grid-cols-3 gap-2 sm:grid-cols-5">
         {STAGES.map((s) => {
           const n = byStage.get(s.id)?.length ?? 0;
           const late = (byStage.get(s.id) ?? []).filter((c) => isOverdue(c)).length;
@@ -118,6 +118,18 @@ export default function PipelineView({ initial, events, reps, startView, startRa
 }
 
 // ---------- Small pieces ----------
+
+/** A lead with no phone or email: a small capsule in the lead site's color saying where to answer them. */
+function ReplyPill({ source }: { source: string | null }) {
+  const cfs = /cars\s*for\s*sale|carsforsale/i.test(source ?? "");
+  const site = cfs ? "CarsForSale" : source ?? "the lead site";
+  return (
+    <span className="mt-1.5 inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs font-semibold text-white"
+      style={{ background: cfs ? "#c72931" : "#55524f" }} title="This lead came with no phone or email. Answer them on the site it came from.">
+      <span className="truncate">Needs a reply on {site}</span>
+    </span>
+  );
+}
 
 function Person({ name, size = 22 }: { name: string | null; size?: number }) {
   if (!name) return <span aria-label="No salesperson" title="No salesperson" className="grid shrink-0 place-items-center rounded-full border border-dashed border-[#9a9b9d] text-[10px] text-[#9a9b9d]" style={{ width: size, height: size }}>?</span>;
@@ -196,6 +208,7 @@ function Board({ byStage, repName, onOpen, onFollow, onDrop }: {
                           <Person name={rep} />
                         </div>
                         {c.vehicle && <p className="truncate text-[13px] text-muted">{c.vehicle}</p>}
+                        {isLeadOnly(c.key) && <ReplyPill source={c.source} />}
                         {c.reason && <p className={`mt-1.5 line-clamp-2 text-[13px] leading-snug ${c.stage === "dead" ? "text-[#55524f]" : "text-ink"}`}>&ldquo;{c.reason}&rdquo;</p>}
                         <p className="mt-1.5 text-xs text-muted">
                           {late ? <span className="font-semibold text-signal">Waiting {ago(Math.max(c.stageAt, c.lastFollowedAt ?? 0)).replace(" ago", "")}</span> : <>{c.movedBy && c.movedBy !== "AutoDash" ? `${c.movedBy} · ` : ""}{ago(c.stageAt)}</>}
@@ -365,25 +378,33 @@ function Panel({ card, reps, onClose, onFollow, onMove, onChanged, onRemoved }: 
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {card.reason && <p className="rounded-lg bg-paper px-3 py-2 text-[15px]">&ldquo;{card.reason}&rdquo;</p>}
+          {isLeadOnly(card.key) && (
+            <p className="mt-3 rounded-lg border border-[#f0d9a8] bg-[#fdf6e3] px-3 py-2 text-sm">
+              This lead came with no phone or email, so the AI can&apos;t text or email them.{" "}
+              {card.link ? <a href={card.link} target="_blank" rel="noopener noreferrer" className="font-semibold text-azure hover:underline">Reply to them on {card.source ?? "the lead site"}</a> : "Answer them on the site the lead came from."}
+            </p>
+          )}
           <dl className="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-[15px]">
             <dt className="text-muted">Phone</dt>
-            <dd>{card.phone ? <span className="flex flex-wrap gap-3"><a className="font-medium text-azure hover:underline" href={`tel:+1${card.phone}`}>{formatPhone(card.phone)}</a><Link className="text-azure hover:underline" href={`/customers/${encodeURIComponent(card.key)}`}>Text them</Link></span> : <span className="text-faint">None</span>}</dd>
+            <dd>{card.phone ? <span className="flex flex-wrap gap-3"><a className="font-medium text-azure hover:underline" href={`tel:+1${card.phone}`}>{formatPhone(card.phone)}</a>{!isLeadOnly(card.key) && <Link className="text-azure hover:underline" href={`/customers/${encodeURIComponent(card.key)}`}>Text them</Link>}</span> : <span className="text-faint">None</span>}</dd>
             {card.email && <><dt className="text-muted">Email</dt><dd className="truncate">{card.email}</dd></>}
             <dt className="text-muted">Car</dt><dd>{card.vehicle ?? <span className="text-faint">Not known yet</span>}</dd>
             <dt className="text-muted">Came from</dt><dd>{card.source ?? <span className="text-faint">Not known</span>}</dd>
             <dt className="text-muted">Came in</dt><dd>{new Date(card.enteredAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}</dd>
-            <dt className="text-muted">Salesperson</dt>
+            {!isLeadOnly(card.key) && <><dt className="text-muted">Salesperson</dt>
             <dd>
               <select className="input mt-0 h-9" value={card.repId ?? ""} disabled={pending}
                 onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; start(async () => { const r = await setPipelineRepAction(card.key, id); if (r.ok) onChanged(r.card); else setMsg(r.error); }); }}>
                 <option value="">No one yet</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
-            </dd>
+            </dd></>}
             <dt className="text-muted">Followed up</dt><dd>{card.followUps ? `${card.followUps} time${card.followUps === 1 ? "" : "s"}, last ${ago(card.lastFollowedAt)}${card.lastFollowedBy ? ` by ${card.lastFollowedBy}` : ""}` : "Not yet"}</dd>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className="btn btn-primary btn-sm" onClick={onFollow}>✓ Followed up</button>
-            <Link href={`/customers/${encodeURIComponent(card.key)}`} className="btn btn-sm">Open customer</Link>
+            {isLeadOnly(card.key)
+              ? card.link && <a href={card.link} target="_blank" rel="noopener noreferrer" className="btn btn-sm">Reply on {card.source ?? "the lead site"}</a>
+              : <Link href={`/customers/${encodeURIComponent(card.key)}`} className="btn btn-sm">Open customer</Link>}
           </div>
           <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Move to</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -436,7 +457,7 @@ function MoveDialog({ card, to, onClose, onDone }: { card: PipelineCard; to: Sta
 
 function FollowDialog({ card, onClose, onDone }: { card: PipelineCard; onClose: () => void; onDone: (c: PipelineCard | null | undefined) => void }) {
   const [note, setNote] = useState("");
-  const [to, setTo] = useState<StageId | "">(card.stage === "new" ? "follow_up" : "");
+  const [to, setTo] = useState<StageId | "">("");
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState("");
   const [pending, start] = useTransition();
@@ -446,7 +467,7 @@ function FollowDialog({ card, onClose, onDone }: { card: PipelineCard; onClose: 
   });
   const options: { id: StageId | ""; label: string }[] = [
     { id: "", label: `Stay in ${stageStyle(card.stage).label}` },
-    ...STAGES.filter((s) => s.id !== card.stage && s.id !== "new").map((s) => ({ id: s.id as StageId, label: s.label })),
+    ...STAGES.filter((s) => s.id !== card.stage).map((s) => ({ id: s.id as StageId, label: s.label })),
   ];
   return (
     <Modal title={`Followed up with ${nameOf(card)}`} onClose={onClose}
@@ -478,7 +499,7 @@ function FollowDialog({ card, onClose, onDone }: { card: PipelineCard; onClose: 
 }
 
 function AddDialog({ reps, onClose, onDone }: { reps: Rep[]; onClose: () => void; onDone: (c: PipelineCard | null | undefined) => void }) {
-  const [f, setF] = useState({ name: "", phone: "", vehicle: "", repId: "" as string, stage: "new" as StageId, reason: "" });
+  const [f, setF] = useState({ name: "", phone: "", vehicle: "", repId: "" as string, stage: "follow_up" as StageId, reason: "" });
   const [msg, setMsg] = useState("");
   const [pending, start] = useTransition();
   const set = (k: keyof typeof f, v: string) => { setF({ ...f, [k]: v }); setMsg(""); };
@@ -498,7 +519,7 @@ function AddDialog({ reps, onClose, onDone }: { reps: Rep[]; onClose: () => void
         <label className="field sm:col-span-2">Column<select className="input" value={f.stage} onChange={(e) => setF({ ...f, stage: e.target.value as StageId, reason: "" })}>{STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       </div>
       <p className="mb-2 mt-4 text-[15px] font-medium">Why?</p>
-      <Chips options={f.stage === "new" ? ["Walked in", "Called in", "Referral", "Came back"] : QUICK_REASONS[f.stage]} value={f.reason} onPick={(v) => set("reason", v)} />
+      <Chips options={f.stage === "follow_up" ? ["Walked in", "Called in", "Referral", "Came back"] : QUICK_REASONS[f.stage]} value={f.reason} onPick={(v) => set("reason", v)} />
       <input className="input mt-3" value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="Or type it here" maxLength={300} />
     </Modal>
   );

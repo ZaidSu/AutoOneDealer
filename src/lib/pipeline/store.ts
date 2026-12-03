@@ -10,7 +10,7 @@ const AUTO = SYSTEM_NAME;
 
 const toCard = (r: Record<string, unknown>): PipelineCard => ({
   key: String(r.customer_key), name: String(r.name || "") || "Customer", phone: (r.phone as string) ?? null, email: (r.email as string) ?? null,
-  vehicle: (r.vehicle as string) ?? null, source: (r.source as string) ?? null, nextVisit: ms(r.next_visit), repId: r.rep_id === null || r.rep_id === undefined ? null : Number(r.rep_id),
+  vehicle: (r.vehicle as string) ?? null, source: (r.source as string) ?? null, nextVisit: ms(r.next_visit), link: (r.link as string) ?? null, repId: r.rep_id === null || r.rep_id === undefined ? null : Number(r.rep_id),
   stage: stageOf(r.stage), reason: (r.reason as string) ?? null, deadReason: (r.dead_reason as string) ?? null,
   enteredAt: ms(r.entered_at) ?? 0, stageAt: ms(r.stage_at) ?? 0, lastFollowedAt: ms(r.last_followed_at), lastFollowedBy: (r.last_followed_by as string) ?? null,
   followUps: Number(r.follow_ups ?? 0), movedBy: (r.moved_by as string) ?? null,
@@ -40,13 +40,28 @@ export async function syncPipeline(): Promise<{ added: number; purchased: number
   const added = await sql`
     with fresh as (
       insert into pipeline (customer_key, stage, reason, entered_at, stage_at, moved_by)
-      select c.key, 'new', case when c.first_provider is not null then 'New lead from ' || c.first_provider else 'Reached out' end, coalesce(c.first_seen, now()), coalesce(c.first_seen, now()), ${AUTO}
+      select c.key, 'follow_up', case when c.first_provider is not null then 'New lead from ' || c.first_provider else 'Reached out' end, coalesce(c.first_seen, now()), coalesce(c.first_seen, now()), ${AUTO}
       from customers c
       where c.first_seen >= ${since} and c.co_buyer_of is null and not exists (select 1 from pipeline p where p.customer_key = c.key)
       on conflict (customer_key) do nothing
       returning customer_key, reason, entered_at
     )
-    insert into pipeline_events (customer_key, kind, to_stage, reason, by_name, at) select customer_key, 'added', 'new', reason, ${AUTO}, entered_at from fresh
+    insert into pipeline_events (customer_key, kind, to_stage, reason, by_name, at) select customer_key, 'added', 'follow_up', reason, ${AUTO}, entered_at from fresh
+    returning id`;
+  // Leads with no phone or email (CarsForSale's "history report pulled" leads give only a name and a "Reply to" link):
+  // on the board too, under their own key, so nobody forgets them.
+  const leadOnly = await sql`
+    with fresh as (
+      insert into pipeline (customer_key, stage, reason, entered_at, stage_at, moved_by)
+      select 'l-' || l.message_id, 'follow_up', 'New lead from ' || coalesce(l.provider, 'a website') || ' (no phone or email)',
+        l.received_at, l.received_at, ${AUTO}
+      from leads l
+      where l.received_at >= ${since} and l.customer_key is null and not l.ignored and l.kind = 'inquiry'
+        and (l.name is not null or l.vehicle is not null) and not exists (select 1 from pipeline p where p.customer_key = 'l-' || l.message_id)
+      on conflict (customer_key) do nothing
+      returning customer_key, reason, entered_at
+    )
+    insert into pipeline_events (customer_key, kind, to_stage, reason, by_name, at) select customer_key, 'added', 'follow_up', reason, ${AUTO}, entered_at from fresh
     returning id`;
   const purchased = await sql`
     with moved as (
@@ -69,14 +84,16 @@ export async function syncPipeline(): Promise<{ added: number; purchased: number
     insert into pipeline_events (customer_key, kind, from_stage, to_stage, reason, by_name, at)
     select customer_key, 'moved', old_stage, 'urgent', 'Asked for a person', ${AI_NAME}, rep_requested_at from moved
     returning id`;
-  return { added: added.length, purchased: purchased.length, urgent: urgent.length };
+  return { added: added.length + leadOnly.length, purchased: purchased.length, urgent: urgent.length };
 }
 
 const CARD_SELECT = (sql: Sql) => sql`
   select p.customer_key, p.stage, p.reason, p.dead_reason, p.entered_at, p.stage_at, p.last_followed_at, p.last_followed_by, p.follow_ups, p.moved_by,
-    c.name, c.phone, c.email, coalesce(c.purchased_vehicle, c.last_vehicle) as vehicle, coalesce(c.first_provider, c.last_provider) as source, c.rep_id,
+    coalesce(c.name, ld.name) as name, coalesce(c.phone, ld.phone) as phone, coalesce(c.email, ld.email) as email,
+    coalesce(c.purchased_vehicle, c.last_vehicle, ld.vehicle) as vehicle, coalesce(c.first_provider, c.last_provider, ld.provider) as source, c.rep_id, ld.view_url as link,
     (select min(a.starts_at) from appointments a where a.customer_key = p.customer_key and a.status = 'scheduled' and a.starts_at > now() - interval '3 hours') as next_visit
-  from pipeline p left join customers c on c.key = p.customer_key`;
+  from pipeline p left join customers c on c.key = p.customer_key
+    left join leads ld on p.customer_key like 'l-%' and ld.message_id = substr(p.customer_key, 3)`;
 
 /** Every card: everyone still being worked, and Purchased / Dead deals from the last 120 days. */
 export async function listPipeline(): Promise<PipelineCard[]> {
@@ -92,7 +109,8 @@ export async function listPipeline(): Promise<PipelineCard[]> {
 export async function listEvents(since: number, limit = 800): Promise<PipelineEvent[]> {
   const sql = await readyDb();
   if (!sql) return [];
-  const rows = await sql`select e.*, c.name from pipeline_events e left join customers c on c.key = e.customer_key
+  const rows = await sql`select e.*, coalesce(c.name, ld.name) as name from pipeline_events e left join customers c on c.key = e.customer_key
+    left join leads ld on e.customer_key like 'l-%' and ld.message_id = substr(e.customer_key, 3)
     where e.at >= ${new Date(since)} order by e.at desc limit ${limit}`;
   return rows.map(toEvent);
 }
@@ -101,7 +119,8 @@ export async function listEvents(since: number, limit = 800): Promise<PipelineEv
 export async function cardHistory(key: string): Promise<PipelineEvent[]> {
   const sql = await readyDb();
   if (!sql) return [];
-  const rows = await sql`select e.*, c.name from pipeline_events e left join customers c on c.key = e.customer_key
+  const rows = await sql`select e.*, coalesce(c.name, ld.name) as name from pipeline_events e left join customers c on c.key = e.customer_key
+    left join leads ld on e.customer_key like 'l-%' and ld.message_id = substr(e.customer_key, 3)
     where e.customer_key = ${key} order by e.at, e.id limit 300`;
   return rows.map(toEvent);
 }
@@ -203,21 +222,20 @@ export async function removeCard(key: string): Promise<void> {
   });
 }
 
-/** For the red number next to "Pipeline" in the menu: customers waiting on someone (New, Urgent, Follow up). */
-export async function pipelineCounts(): Promise<{ new: number; urgent: number; followUp: number }> {
+/** For the red number next to "Customer Board" in the menu: customers waiting on someone (Follow up, Urgent). */
+export async function pipelineCounts(): Promise<{ urgent: number; followUp: number }> {
   const sql = await readyDb();
-  if (!sql) return { new: 0, urgent: 0, followUp: 0 };
-  const [r] = await sql`select count(*) filter (where stage = 'new')::int as n, count(*) filter (where stage = 'urgent')::int as u,
-    count(*) filter (where stage = 'follow_up')::int as f from pipeline`;
-  return { new: Number(r.n), urgent: Number(r.u), followUp: Number(r.f) };
+  if (!sql) return { urgent: 0, followUp: 0 };
+  const [r] = await sql`select count(*) filter (where stage = 'urgent')::int as u, count(*) filter (where stage in ('follow_up', 'new', 'interested'))::int as f from pipeline`;
+  return { urgent: Number(r.u), followUp: Number(r.f) };
 }
 
-/** For the Dashboard: who to reach out to first (urgent, then follow up, then new; waiting longest first). */
+/** For the Dashboard: who to reach out to first (urgent, then follow up; waiting longest first). */
 export async function topToReach(limit = 5): Promise<PipelineCard[]> {
   const sql = await readyDb();
   if (!sql) return [];
-  const rows = await sql`${CARD_SELECT(sql)} where p.stage in ('urgent', 'follow_up', 'new')
-    order by case p.stage when 'urgent' then 0 when 'follow_up' then 1 else 2 end, greatest(p.stage_at, coalesce(p.last_followed_at, p.stage_at)) limit ${limit}`;
+  const rows = await sql`${CARD_SELECT(sql)} where p.stage in ('urgent', 'follow_up')
+    order by case p.stage when 'urgent' then 0 else 1 end, greatest(p.stage_at, coalesce(p.last_followed_at, p.stage_at)) limit ${limit}`;
   return rows.map(toCard);
 }
 

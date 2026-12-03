@@ -23,7 +23,7 @@ export const TOUR: TourStop[] = [
   { page: "/dashboard", target: "dash-overnight", title: "Since last night", body: "Every new lead and credit application that came in overnight, with where it came from and how to reach them." },
 
   // Pipeline
-  { page: "/pipeline", target: "pipe-counts", title: "Customer Board: every customer, start to finish", body: "Every new customer lands here by themselves. These are the counts for each column: new, to follow up, urgent follow-ups, appointments, purchased and dead deals. Red means someone has waited too long." },
+  { page: "/pipeline", target: "pipe-counts", title: "Customer Board: every customer, start to finish", body: "New customers start in Follow up by themselves. These are the counts for each column: to follow up, urgent follow-ups, appointments, purchased and dead deals. Red means someone has waited too long." },
   { page: "/pipeline", target: "pipe-board", title: "Move customers along", body: "Drag a customer to another column and say why (one click, or type it). A dead deal always needs a reason. After you call or text someone, click Followed up and say what happened. The AI moves customers too, like a visit it booked, and always says why." },
   { page: "/pipeline", target: "pipe-range", title: "Pick a time range", body: "Everything, the last 30 days, the last 7 days or the last 24 hours. The board shows the customers who came in during that time." },
   { page: "/pipeline", target: "pipe-views", title: "Who did what", body: "Dashboard shows who followed up with whom (the AI too), how many bought, why deals died, and a list of everything that happened. Pick one person to see only their work." },

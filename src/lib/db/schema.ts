@@ -282,6 +282,10 @@ create index if not exists customers_first_seen on customers (first_seen);
 update pipeline set stage = 'follow_up' where stage = 'interested';
 update pipeline_events set to_stage = 'follow_up' where to_stage = 'interested';
 update pipeline_events set from_stage = 'follow_up' where from_stage = 'interested';
+-- v35: no New column on the Customer Board: new customers start in Follow up
+update pipeline set stage = 'follow_up' where stage = 'new';
+update pipeline_events set to_stage = 'follow_up' where to_stage = 'new';
+update pipeline_events set from_stage = 'follow_up' where from_stage = 'new';
 -- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
 create table if not exists deals (
   id bigserial primary key,
