@@ -10,7 +10,7 @@ export type TourStop = {
 };
 
 export const TOUR: TourStop[] = [
-  { target: null, title: "Welcome to AutoDash", body: "This tour opens the pages you'll use most (Home, Dashboard, Pipeline and Inventory) and then shows where everything else is. About 3 minutes. Use Next and Back, or the arrow keys." },
+  { target: null, title: "Welcome to AutoDash", body: "This tour opens the pages you'll use most (Home, Dashboard, Customer Board and Inventory) and then shows where everything else is. About 3 minutes. Use Next and Back, or the arrow keys." },
 
   // Home
   { page: "/home", target: "home-figures", title: "Home: start your day here", body: "Home opens every time you sign in. These numbers cover everything since 6 PM yesterday: how many people the AI talked to, the texts and emails it sent, and how many replies are waiting for you to check (in red)." },
@@ -19,14 +19,14 @@ export const TOUR: TourStop[] = [
 
   // Dashboard
   { page: "/dashboard", target: "dash-stats", title: "Dashboard: the numbers", body: "New leads, credit applications, today's appointments and the AI's replies, since last night. Click any number to see the list behind it." },
-  { page: "/dashboard", target: "dash-todo", title: "Who to reach out to", body: "The first few customers waiting on someone (urgent first), with a Call button. Pipeline opens the whole board." },
+  { page: "/dashboard", target: "dash-todo", title: "Who to reach out to", body: "The first few customers waiting on someone (urgent first), with a Call button. Customer Board opens the whole board." },
   { page: "/dashboard", target: "dash-overnight", title: "Since last night", body: "Every new lead and credit application that came in overnight, with where it came from and how to reach them." },
 
   // Pipeline
-  { page: "/pipeline", target: "pipe-counts", title: "Pipeline: every customer, start to finish", body: "Every new customer lands here by themselves. These are the counts for each column: new, urgent follow-ups, to follow up, interested, purchased and dead deals. Red means someone has waited too long." },
-  { page: "/pipeline", target: "pipe-board", title: "Move customers along", body: "Drag a customer to another column, and say why (one click on a reason, or type it). A dead deal always needs a reason, like \"doesn't want a rebuilt title\". After you call or text someone, click Followed up, say what happened and where they go next." },
+  { page: "/pipeline", target: "pipe-counts", title: "Customer Board: every customer, start to finish", body: "Every new customer lands here by themselves. These are the counts for each column: new, to follow up, urgent follow-ups, appointments, purchased and dead deals. Red means someone has waited too long." },
+  { page: "/pipeline", target: "pipe-board", title: "Move customers along", body: "Drag a customer to another column and say why (one click, or type it). A dead deal always needs a reason. After you call or text someone, click Followed up and say what happened. The AI moves customers too, like a visit it booked, and always says why." },
   { page: "/pipeline", target: "pipe-range", title: "Pick a time range", body: "Everything, the last 30 days, the last 7 days or the last 24 hours. The board shows the customers who came in during that time." },
-  { page: "/pipeline", target: "pipe-views", title: "Who did what", body: "Dashboard shows who followed up with whom, how many bought, why deals died, and a list of everything that happened. Pick one person to see only their work." },
+  { page: "/pipeline", target: "pipe-views", title: "Who did what", body: "Dashboard shows who followed up with whom (the AI too), how many bought, why deals died, and a list of everything that happened. Pick one person to see only their work." },
 
   // Inventory
   { page: "/inventory", target: "inv-lot", title: "Inventory: the cars on the lot", body: "Every car on your website, copied automatically. Search by make, model, year or VIN. On each car: Deposit marks it spoken for, so the AI stops offering it; Mark sold records the sale; Delete is for a car that isn't yours. The blue CARFAX tag opens that car's report." },
@@ -42,7 +42,7 @@ export const TOUR: TourStop[] = [
   { target: "/follow-ups", inMenu: true, title: "AI Follow-Ups", body: "What is scheduled and what already happened: the check-in texts the AI sends after a sale, and follow-ups your team set." },
   { target: "group-more", inMenu: true, title: "Teach the AI", body: "Under Other: Train your AI (how it talks and what to say) and Dealership info (hours, address, holidays, links). The AI follows changes right away." },
   { target: "search", title: "Find a customer", body: "Search anyone by name, phone, email or car. Press Ctrl and K together to open it from anywhere." },
-  { page: "/home", target: "tour", title: "That's it", body: "Start each day on Home, then work the Pipeline: urgent first, then follow-ups. To see this again, click Tour at the top, or your initial and then Take the tour." },
+  { page: "/home", target: "tour", title: "That's it", body: "Start each day on Home, then work the Customer Board: urgent first, then follow-ups. To see this again, click Tour at the top, or your initial and then Take the tour." },
 ];
 
 export const TOUR_DONE_KEY = "autodash:tour-done";

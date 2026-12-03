@@ -4,7 +4,7 @@ import { checkReason, describeEvent, isOverdue, pipelineTotals, rangeStart, sort
 
 const H = 3600_000;
 const now = Date.UTC(2026, 11, 3, 18);
-const card = (p: Partial<PipelineCard>): PipelineCard => ({ key: "k", name: "Ana", phone: null, email: null, vehicle: null, source: null, repId: null, stage: "new", reason: null, deadReason: null, enteredAt: now, stageAt: now, lastFollowedAt: null, lastFollowedBy: null, followUps: 0, movedBy: null, ...p });
+const card = (p: Partial<PipelineCard>): PipelineCard => ({ key: "k", name: "Ana", phone: null, email: null, vehicle: null, source: null, nextVisit: null, repId: null, stage: "new", reason: null, deadReason: null, enteredAt: now, stageAt: now, lastFollowedAt: null, lastFollowedBy: null, followUps: 0, movedBy: null, ...p });
 const ev = (p: Partial<PipelineEvent>): PipelineEvent => ({ id: 1, key: "k", name: "Ana", kind: "moved", fromStage: null, toStage: null, reason: null, by: "Hasan", at: now, ...p });
 
 test("every move needs a reason; a dead deal says why", () => {
@@ -20,7 +20,7 @@ test("waiting too long: urgent after 4 hours, new and follow up after a day, a f
   assert.equal(isOverdue(card({ stage: "urgent", stageAt: now - 3 * H }), now), false);
   assert.equal(isOverdue(card({ stage: "follow_up", stageAt: now - 30 * H }), now), true);
   assert.equal(isOverdue(card({ stage: "follow_up", stageAt: now - 30 * H, lastFollowedAt: now - 2 * H }), now), false);
-  assert.equal(isOverdue(card({ stage: "interested", stageAt: now - 300 * H }), now), false);
+  assert.equal(isOverdue(card({ stage: "appointment", stageAt: now - 300 * H }), now), false);
 });
 
 test("follow-up columns put whoever waited longest first; others newest first", () => {
@@ -55,4 +55,20 @@ test("history lines read like plain English", () => {
   assert.equal(describeEvent(ev({ kind: "followed_up", reason: "Left a voicemail", by: "Hasan" })), "Hasan followed up with Ana: Left a voicemail");
   assert.equal(describeEvent(ev({ kind: "added", toStage: "new", reason: "New lead from CarGurus", by: "AutoDash" })), "New customer Ana: New lead from CarGurus");
   assert.equal(describeEvent(ev({ kind: "followed_up", reason: "Texted them", by: "Hasan" }), false), "Hasan followed up with them: Texted them");
+});
+
+test("the columns are New, Follow up, Urgent follow-up, Appointment, Purchased, Dead deal; old Interested cards read as Follow up", async () => {
+  const { STAGES, stageOf } = await import("../../src/lib/pipeline/rules.ts");
+  assert.deepEqual(STAGES.map((s) => s.label), ["New", "Follow up", "Urgent follow-up", "Appointment", "Purchased", "Dead deal"]);
+  assert.equal(stageOf("interested"), "follow_up");
+});
+
+test("appointments are sorted by the next visit", () => {
+  const a = card({ key: "a", stage: "appointment", nextVisit: now + 5 * H }), b = card({ key: "b", stage: "appointment", nextVisit: now + H }), c = card({ key: "c", stage: "appointment", nextVisit: null });
+  assert.deepEqual(sortColumn("appointment", [a, c, b]).map((x) => x.key), ["b", "a", "c"]);
+});
+
+test("the AI counts as someone on the team in Who did what; AutoDash bookkeeping doesn't", () => {
+  const t = pipelineTotals([], [ev({ kind: "moved", toStage: "appointment", by: "AI" }), ev({ kind: "added", toStage: "new", by: "AutoDash" })], 0);
+  assert.deepEqual(t.people.map((p) => p.name), ["AI"]);
 });

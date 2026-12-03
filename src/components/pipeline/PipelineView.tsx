@@ -1,12 +1,12 @@
 "use client";
-// The customer pipeline: Board (drag a customer to another column, with a reason) and Dashboard (who did what, why deals
+// The Customer Board: Board (drag a customer to another column, with a reason) and Dashboard (who did what, why deals
 // died). "Followed up" on a card records who reached out and what happened. A time range at the top narrows both views.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { addPipelineAction, followedUpAction, movePipelineAction, pipelineHistoryAction, removePipelineAction, setPipelineRepAction } from "@/app/actions";
 import {
-  describeEvent, FOLLOW_UP_NOTES, isOverdue, NEEDS_ACTION, pipelineTotals, QUICK_REASONS, RANGES, rangeStart, sortColumn, STAGES, stageStyle,
+  CAN_FOLLOW_UP, describeEvent, FOLLOW_UP_NOTES, isOverdue, pipelineTotals, QUICK_REASONS, RANGES, rangeStart, sortColumn, STAGES, stageStyle,
   type PipelineCard, type PipelineEvent, type RangeId, type StageId,
 } from "@/lib/pipeline/rules";
 import { displayName, formatPhone } from "@/lib/utils/format";
@@ -75,7 +75,7 @@ export default function PipelineView({ initial, events, reps, startView, startRa
             {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
           </select>
         </label>
-        {view === "board" && <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name, phone or car" aria-label="Find a customer in the pipeline" className="input mt-0 h-9 w-full max-w-[16rem]" />}
+        {view === "board" && <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a name, phone or car" aria-label="Find a customer on the board" className="input mt-0 h-9 w-full max-w-[16rem]" />}
         <button type="button" className="btn btn-primary btn-sm ml-auto" onClick={() => setAdding(true)}><span aria-hidden className="text-lg leading-none">+</span> Add customer</button>
       </div>
       {error && <p role="alert" className="mb-3 rounded-md bg-signal-soft px-3 py-2 text-[15px] font-medium text-signal">{error}</p>}
@@ -89,7 +89,7 @@ export default function PipelineView({ initial, events, reps, startView, startRa
             <a key={s.id} href={`#col-${s.id}`} onClick={() => view !== "board" && setView("board")}
               className="rounded-lg border border-line bg-white px-3 py-2.5 hover:border-[#cfcfce]" style={{ borderTop: `3px solid ${s.color}` }}>
               <span className="block text-3xl font-light tabular-nums" style={{ color: n && (s.id === "urgent") ? s.color : undefined }}>{n}</span>
-              <span className="block text-[13px] font-medium leading-tight">{s.id === "follow_up" ? "to follow up" : s.id === "urgent" ? "urgent follow-ups" : s.label.toLowerCase()}</span>
+              <span className="block text-[13px] font-medium leading-tight">{s.id === "follow_up" ? "to follow up" : s.id === "urgent" ? "urgent follow-ups" : s.id === "appointment" ? "appointments" : s.label.toLowerCase()}</span>
               {late > 0 && <span className="mt-0.5 block text-xs font-semibold text-signal">{late} waiting too long</span>}
             </a>
           );
@@ -201,7 +201,8 @@ function Board({ byStage, repName, onOpen, onFollow, onDrop }: {
                           {late ? <span className="font-semibold text-signal">Waiting {ago(Math.max(c.stageAt, c.lastFollowedAt ?? 0)).replace(" ago", "")}</span> : <>{c.movedBy && c.movedBy !== "AutoDash" ? `${c.movedBy} · ` : ""}{ago(c.stageAt)}</>}
                           {c.lastFollowedAt && <> · followed up {ago(c.lastFollowedAt)}{c.lastFollowedBy ? ` by ${c.lastFollowedBy}` : ""}</>}
                         </p>
-                        {NEEDS_ACTION.includes(c.stage) && (
+                        {c.stage === "appointment" && c.nextVisit && <p className="mt-1.5 text-[13px] font-semibold text-[#b02a62]">Visit: {new Date(c.nextVisit).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })}</p>}
+                        {CAN_FOLLOW_UP.includes(c.stage) && (
                           <button type="button" onClick={(e) => { e.stopPropagation(); onFollow(c.key); }}
                             className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-[#eef6f1] text-sm font-semibold text-[#1f6b45] ring-1 ring-[#b9dfc9] hover:bg-[#e1f1e8]">
                             <span aria-hidden>✓</span> Followed up
@@ -407,7 +408,7 @@ function Panel({ card, reps, onClose, onFollow, onMove, onChanged, onRemoved }: 
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">
           <button type="button" className="btn btn-sm text-signal" disabled={pending}
-            onClick={() => { if (!window.confirm(`Take ${nameOf(card)} off the pipeline? Their texts, emails and customer page stay.`)) return; start(async () => { const r = await removePipelineAction(card.key); if (r.ok) onRemoved(); else setMsg(r.error); }); }}>Take off the pipeline</button>
+            onClick={() => { if (!window.confirm(`Take ${nameOf(card)} off the Customer Board? Their texts, emails and customer page stay.`)) return; start(async () => { const r = await removePipelineAction(card.key); if (r.ok) onRemoved(); else setMsg(r.error); }); }}>Take off the board</button>
           {msg && <p role="alert" className="text-sm font-medium text-signal">{msg}</p>}
         </div>
       </div>

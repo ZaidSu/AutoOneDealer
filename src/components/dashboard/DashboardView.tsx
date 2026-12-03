@@ -68,7 +68,7 @@ export default function DashboardView() {
       <section data-tour="dash-todo" aria-labelledby="reach" className="panel mb-6">
         <div className="panel-head">
           <h2 id="reach">Who to reach out to</h2>
-          <Link href="/pipeline" className="panel-link">Pipeline</Link>
+          <Link href="/pipeline" className="panel-link">Customer Board</Link>
         </div>
         {data.pipeline && (
           <p className="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-1 text-sm">

@@ -19,7 +19,7 @@ type NavHeading = { heading: string };
 const NAV: (NavEntry | NavHeading)[] = [
   { href: "/home", label: "Home", icon: "home", tone: "#f59f00" },
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", tone: "#4c6ef5" },
-  { href: "/pipeline", label: "Pipeline", icon: "board", tone: "#7048e8" },
+  { href: "/pipeline", label: "Customer Board", icon: "board", tone: "#7048e8" },
   { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
   { href: "/inventory", label: "Inventory", icon: "store", tone: "#15aabf" },
   { heading: "People" },

@@ -278,6 +278,10 @@ create index if not exists pipeline_events_at on pipeline_events (at desc);
 create index if not exists pipeline_events_customer on pipeline_events (customer_key, at);
 alter table pipeline_events enable row level security;
 create index if not exists customers_first_seen on customers (first_seen);
+-- v34: the Customer Board has no Interested column anymore (those customers go to Follow up); it has Appointment instead
+update pipeline set stage = 'follow_up' where stage = 'interested';
+update pipeline_events set to_stage = 'follow_up' where to_stage = 'interested';
+update pipeline_events set from_stage = 'follow_up' where from_stage = 'interested';
 -- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
 create table if not exists deals (
   id bigserial primary key,

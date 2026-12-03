@@ -9,7 +9,7 @@ import { listReps } from "@/lib/db/data";
 import { rangeOf } from "@/lib/pipeline/rules";
 import { listEvents, listPipeline, syncPipeline } from "@/lib/pipeline/store";
 
-export const metadata: Metadata = { title: "Pipeline" };
+export const metadata: Metadata = { title: "Customer Board" };
 export const dynamic = "force-dynamic";
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -22,12 +22,12 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h4v12H4zM10 6h4v8h-4zM16 6h4v5h-4z" /></svg>
       </span>
       <div>
-        <h1 className="page-title leading-tight">Pipeline</h1>
-        <p className="text-sm text-muted">Every new customer and where they stand. Every move needs a reason, so everyone can see what happened and who followed up.</p>
+        <h1 className="page-title leading-tight">Customer Board</h1>
+        <p className="text-sm text-muted">Every new customer and where they stand. Every move has a reason, from the team or the AI, so everyone can see what happened and who followed up.</p>
       </div>
     </header>
   );
-  if (state !== "ready") return <>{title}<DbNotice state={state} what="The pipeline" /></>;
+  if (state !== "ready") return <>{title}<DbNotice state={state} what="The Customer Board" /></>;
   await syncPipeline().catch(() => null);
   const [cards, events, reps] = await fresh("Pipeline", () => Promise.all([listPipeline(), listEvents(0, 2000), listReps()]));
   return (

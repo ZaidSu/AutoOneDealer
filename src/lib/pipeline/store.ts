@@ -1,16 +1,16 @@
-// Saving and reading the customer pipeline (tables `pipeline` and `pipeline_events`).
+// Saving and reading the Customer Board (the customer pipeline) (tables `pipeline` and `pipeline_events`).
 // Customers come in by themselves from the day the pipeline was turned on (the "pipeline_started_at" setting); older customers
 // stay out unless someone adds them by hand.
 import { readyDb } from "@/lib/db";
-import { checkReason, stageOf, type PipelineCard, type PipelineEvent, type StageId } from "./rules";
+import { AI_NAME, checkReason, stageOf, SYSTEM_NAME, type PipelineCard, type PipelineEvent, type StageId } from "./rules";
 
 type Sql = NonNullable<Awaited<ReturnType<typeof readyDb>>>;
 const ms = (v: unknown) => (v ? new Date(v as string).getTime() : null);
-const AUTO = "AutoDash";
+const AUTO = SYSTEM_NAME;
 
 const toCard = (r: Record<string, unknown>): PipelineCard => ({
   key: String(r.customer_key), name: String(r.name || "") || "Customer", phone: (r.phone as string) ?? null, email: (r.email as string) ?? null,
-  vehicle: (r.vehicle as string) ?? null, source: (r.source as string) ?? null, repId: r.rep_id === null || r.rep_id === undefined ? null : Number(r.rep_id),
+  vehicle: (r.vehicle as string) ?? null, source: (r.source as string) ?? null, nextVisit: ms(r.next_visit), repId: r.rep_id === null || r.rep_id === undefined ? null : Number(r.rep_id),
   stage: stageOf(r.stage), reason: (r.reason as string) ?? null, deadReason: (r.dead_reason as string) ?? null,
   enteredAt: ms(r.entered_at) ?? 0, stageAt: ms(r.stage_at) ?? 0, lastFollowedAt: ms(r.last_followed_at), lastFollowedBy: (r.last_followed_by as string) ?? null,
   followUps: Number(r.follow_ups ?? 0), movedBy: (r.moved_by as string) ?? null,
@@ -32,7 +32,7 @@ async function startedAt(sql: Sql): Promise<Date> {
  *  whenever the Pipeline page opens:
  *   - new customers since the pipeline was turned on go into New,
  *   - a customer whose sale was recorded in AutoDash moves to Purchased,
- *   - a customer who asked the AI for a person moves to Urgent follow-up. */
+ *   - a customer who asked the AI for a person moves to Urgent follow-up (done by the AI, so it says "AI"). */
 export async function syncPipeline(): Promise<{ added: number; purchased: number; urgent: number }> {
   const sql = await readyDb();
   if (!sql) return { added: 0, purchased: 0, urgent: 0 };
@@ -60,21 +60,22 @@ export async function syncPipeline(): Promise<{ added: number; purchased: number
     returning id`;
   const urgent = await sql`
     with moved as (
-      update pipeline p set stage = 'urgent', reason = 'Asked for a person', stage_at = c.rep_requested_at, moved_by = ${AUTO}, updated_at = now()
+      update pipeline p set stage = 'urgent', reason = 'Asked for a person', stage_at = c.rep_requested_at, moved_by = ${AI_NAME}, updated_at = now()
       from customers c, (select p2.customer_key, p2.stage as old_stage from pipeline p2) old
       where c.key = p.customer_key and old.customer_key = p.customer_key and c.rep_requested_at is not null
         and c.rep_requested_at > greatest(p.stage_at, coalesce(p.last_followed_at, p.stage_at)) and p.stage in ('new', 'interested', 'follow_up')
       returning p.customer_key, old.old_stage, c.rep_requested_at
     )
     insert into pipeline_events (customer_key, kind, from_stage, to_stage, reason, by_name, at)
-    select customer_key, 'moved', old_stage, 'urgent', 'Asked for a person', ${AUTO}, rep_requested_at from moved
+    select customer_key, 'moved', old_stage, 'urgent', 'Asked for a person', ${AI_NAME}, rep_requested_at from moved
     returning id`;
   return { added: added.length, purchased: purchased.length, urgent: urgent.length };
 }
 
 const CARD_SELECT = (sql: Sql) => sql`
   select p.customer_key, p.stage, p.reason, p.dead_reason, p.entered_at, p.stage_at, p.last_followed_at, p.last_followed_by, p.follow_ups, p.moved_by,
-    c.name, c.phone, c.email, coalesce(c.purchased_vehicle, c.last_vehicle) as vehicle, coalesce(c.first_provider, c.last_provider) as source, c.rep_id
+    c.name, c.phone, c.email, coalesce(c.purchased_vehicle, c.last_vehicle) as vehicle, coalesce(c.first_provider, c.last_provider) as source, c.rep_id,
+    (select min(a.starts_at) from appointments a where a.customer_key = p.customer_key and a.status = 'scheduled' and a.starts_at > now() - interval '3 hours') as next_visit
   from pipeline p left join customers c on c.key = p.customer_key`;
 
 /** Every card: everyone still being worked, and Purchased / Dead deals from the last 120 days. */
@@ -218,4 +219,50 @@ export async function topToReach(limit = 5): Promise<PipelineCard[]> {
   const rows = await sql`${CARD_SELECT(sql)} where p.stage in ('urgent', 'follow_up', 'new')
     order by case p.stage when 'urgent' then 0 when 'follow_up' then 1 else 2 end, greatest(p.stage_at, coalesce(p.last_followed_at, p.stage_at)) limit ${limit}`;
   return rows.map(toCard);
+}
+
+/** For the rest of AutoDash (the AI, appointments): moves a customer by itself, with the reason and who did it.
+ *  `add` puts someone who isn't on the board yet onto it (a booked visit is worth tracking even for an older customer).
+ *  Never throws: the board must not break a text, an email or a booking. */
+export async function autoMove(key: string | null | undefined, to: StageId, reason: string, by: string, opts: { add?: boolean; skip?: StageId[] } = {}): Promise<void> {
+  if (!key) return;
+  try {
+    const sql = await readyDb();
+    if (!sql) return;
+    const r = String(reason).replace(/\s+/g, " ").trim().slice(0, 300);
+    const [cur] = await sql`select stage from pipeline where customer_key = ${key}`;
+    if (!cur) {
+      if (!opts.add) return;
+      const [c] = await sql`select 1 from customers where key = ${key}`;
+      if (!c) return;
+      await sql.begin(async (tx) => {
+        await tx`insert into pipeline (customer_key, stage, reason, dead_reason, moved_by, added_by) values (${key}, ${to}, ${r}, ${to === "dead" ? r : null}, ${by}, ${by}) on conflict do nothing`;
+        await tx`insert into pipeline_events (customer_key, kind, to_stage, reason, by_name) values (${key}, 'added', ${to}, ${r}, ${by})`;
+      });
+      return;
+    }
+    if ((opts.skip ?? []).includes(stageOf(cur.stage))) return;
+    if (cur.stage === to) {
+      await sql`insert into pipeline_events (customer_key, kind, to_stage, reason, by_name) values (${key}, 'note', ${to}, ${r}, ${by})`;
+      return;
+    }
+    await sql.begin(async (tx) => {
+      await tx`update pipeline set stage = ${to}, reason = ${r}, dead_reason = ${to === "dead" ? r : null}, stage_at = now(), moved_by = ${by}, updated_at = now() where customer_key = ${key}`;
+      await tx`insert into pipeline_events (customer_key, kind, from_stage, to_stage, reason, by_name) values (${key}, 'moved', ${cur.stage as string}, ${to}, ${r}, ${by})`;
+    });
+  } catch { /* the board is a record; never block the real work */ }
+}
+
+/** For the rest of AutoDash: writes a line on a customer's board history (a follow-up the AI sent, a note), if they're on it. */
+export async function autoNote(key: string | null | undefined, kind: "followed_up" | "note", reason: string, by: string): Promise<void> {
+  if (!key) return;
+  try {
+    const sql = await readyDb();
+    if (!sql) return;
+    const r = String(reason).replace(/\s+/g, " ").trim().slice(0, 300);
+    const [cur] = await sql`select stage from pipeline where customer_key = ${key}`;
+    if (!cur) return;
+    await sql`insert into pipeline_events (customer_key, kind, to_stage, reason, by_name) values (${key}, ${kind}, ${cur.stage as string}, ${r}, ${by})`;
+    if (kind === "followed_up") await sql`update pipeline set last_followed_at = now(), last_followed_by = ${by}, follow_ups = follow_ups + 1, updated_at = now() where customer_key = ${key}`;
+  } catch { /* never block the real work */ }
 }

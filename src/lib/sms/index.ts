@@ -151,6 +151,11 @@ export async function sendText(opts: { customerKey: string | null; phone: string
     const result = await sendSms(e164, body, statusUrl());
     const [done] = await sql`update sms_messages set status = ${result.status === "queued" || result.status === "accepted" ? "queued" : "sent"}, twilio_sid = ${result.sid}, sent_at = now(), error = null where id = ${row.id} returning *`;
     if (opts.customerKey) await logActivity(opts.customerKey, "text", `${row.ai ? "AI text" : "Text"}: ${body.slice(0, 200)}`, opts.sentBy).catch(() => undefined);
+    // A text someone on the team sent (their own, or an AI draft they approved) counts as following up on the Customer Board.
+    if (opts.customerKey && opts.sentBy && !/^AI\b/.test(opts.sentBy)) {
+      const { autoNote } = await import("@/lib/pipeline/store");
+      await autoNote(opts.customerKey, "followed_up", `Texted: "${body.slice(0, 90)}${body.length > 90 ? "…" : ""}"`, opts.sentBy);
+    }
     return { ok: true, message: toMessage(done) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Couldn't send the text.";
@@ -181,6 +186,7 @@ export async function receiveText(from: string, body: string, sid: string): Prom
     await sql`insert into sms_optouts (phone) values (${e164}) on conflict do nothing`;
     await sql`update sms_messages set status = 'discarded' where phone = ${e164} and status = 'draft'`;
     if (customerKey) await logActivity(customerKey, "note", "Replied STOP: no more texts", null).catch(() => undefined);
+    if (customerKey) await (await import("@/lib/pipeline/store")).autoNote(customerKey, "note", "Replied STOP: they can't be texted anymore", "AutoDash");
     return { customerKey, keyword: "stop", phone: e164 };
   }
   if (keyword === "start") {
@@ -275,6 +281,7 @@ Write the dealership's next text.`;
     trace("sms", `AI reply held for the team (${risk})`);
     await sql`update sms_messages set error = ${`held: ${risk}`} where id = ${Number(draft.id)}`.catch(() => undefined);
     if (customerKey) await logActivity(customerKey, "note", `AI reply waiting for a person to check (${risk})`, null).catch(() => undefined);
+    if (customerKey) await (await import("@/lib/pipeline/store")).autoNote(customerKey, "note", `Wrote a reply but held it for a person to check (${risk})`, "AI");
   }
   if (!risk && (await getAutoText()) && (await aiHoursOpen())) {
     // Take a moment to "type", like a person would. If staff handled the draft meanwhile, or the customer texted again, don't send.
@@ -354,6 +361,7 @@ Write the first text.`;
     if (reply.length < 2) { out.skipped++; continue; }
     const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai, error) values (${key}, ${e164}, 'out', ${reply}, 'draft', true, ${held ? `held: ${held}` : null}) returning id`;
     if (key) await logActivity(key, "text", held ? `AI wrote a first text, waiting for a person to check (${held})` : "AI wrote a first text to this new lead", null).catch(() => undefined);
+    if (key && !held && autoText) await (await import("@/lib/pipeline/store")).autoNote(key, "note", `Texted them first: "${reply.slice(0, 90)}${reply.length > 90 ? "…" : ""}"`, "AI");
     if (autoText && !held) {
       const sent = await sendText({ customerKey: key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
       trace("sms", `new-lead text ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
@@ -446,6 +454,7 @@ Write the check-in text and review request.`;
     if (autoText) {
       const sent = await sendText({ customerKey: customer.key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
       trace("sms", `purchase follow-up ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
+      if (sent.ok) await (await import("@/lib/pipeline/store")).autoNote(customer.key, "followed_up", "Texted to ask how the car is doing, and for a Google review", "AI");
       if (sent.ok) out.sent++; else out.drafted++;
     } else out.drafted++;
   }

@@ -12,6 +12,7 @@ import { getDealershipInfo } from "@/lib/ai/settings";
 import { logActivity } from "@/lib/crm/queries";
 import { readyDb, trace } from "@/lib/db";
 import { createAppointment } from "@/lib/db/data";
+import { autoMove } from "@/lib/pipeline/store";
 import { dealership } from "@/lib/dealership";
 import { sendSms, tenDigits, toE164, twilioConfigured } from "@/lib/sms/twilio";
 import { addDays, dayKey, zonedToUtc } from "@/lib/utils/time";
@@ -64,6 +65,7 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
             await sql`update appointments set starts_at = ${startsAt}, vehicle = coalesce(${actions.booking.vehicle ?? ctx.vehicle ?? null}, vehicle),
               notes = ${`Moved by the AI from the ${ctx.channel} conversation (the customer changed the plan).${said}${closedNote}`} where id = ${earlier.id}`;
             await logActivity(ctx.customerKey, "appointment", `AI moved the visit to ${when}`, "AI (automatic)").catch(() => undefined);
+            await autoMove(ctx.customerKey, "appointment", `Moved the visit to ${when}`, "AI", { add: !opts.backfill, skip: ["purchased"] });
             out.booked = true;
           } else {
             await createAppointment({
@@ -72,6 +74,7 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
               notes: `Booked by the AI from the ${ctx.channel} conversation. Check it, and assign a salesperson.${said}${closedNote}`,
             });
             await logActivity(ctx.customerKey, "appointment", `AI booked a visit for ${when}${actions.booking.said ? ` (they wrote: "${actions.booking.said}")` : ""}`, "AI (automatic)").catch(() => undefined);
+            await autoMove(ctx.customerKey, "appointment", `Booked a visit for ${when}${actions.booking.said ? ` (they wrote: "${actions.booking.said.slice(0, 80)}")` : ""}`, "AI", { add: !opts.backfill, skip: ["purchased"] });
             trace("ai", `booked ${who} for ${actions.booking.date} ${actions.booking.time}`);
             out.booked = true;
             // Important enough to reach a phone: the team gets a text about every visit the AI books (not on look-backs).
@@ -103,6 +106,8 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
         ? await sql`update customers set rep_requested_at = now() where key = ${ctx.customerKey} and rep_requested_at is null returning key`
         : await sql`update customers set rep_requested_at = now() where key = ${ctx.customerKey} and (rep_requested_at is null or rep_requested_at < now() - interval '24 hours') returning key`;
       if (claimed.length) {
+        // Straight onto the Customer Board as an urgent follow-up, with what they asked for.
+        await autoMove(ctx.customerKey, "urgent", `Asked for a person${actions.wantsRep.reason ? ` (${actions.wantsRep.reason})` : ""}`, "AI", { skip: ["purchased", "dead", "appointment", "urgent"] });
         const base = (process.env.APP_URL || "https://auto-one-dealer.vercel.app").replace(/\/$/, "");
         // Up to 3 people get the same text. The AutoDash texting number itself can't be one of them.
         const numbers = repAlertNumbers(info, [String(process.env.TWILIO_PHONE_NUMBER ?? "")]);

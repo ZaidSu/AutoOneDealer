@@ -220,6 +220,11 @@ export async function sendReply(id: number, edits: { subject: string; body: stri
   }
   await sql`update ai_replies set status = 'sent', sent_at = now(), sent_by = ${staffName}, gmail_id = ${result.data}, error = null where id = ${id}`;
   if (row.customer_key) await logActivity(row.customer_key, "email", `${row.kind === "reply" ? "AI answered their email" : "AI email sent"}: ${subject}`, staffName).catch(() => undefined);
+  if (row.customer_key) {
+    const { autoNote } = await import("@/lib/pipeline/store");
+    const auto = /^AI\b/.test(staffName);
+    await autoNote(row.customer_key, auto ? "note" : "followed_up", `${auto ? "Emailed them" : "Sent an email"}: "${subject.slice(0, 90)}"`, auto ? "AI" : staffName);
+  }
   return { ok: true };
 }
 

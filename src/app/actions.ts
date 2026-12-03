@@ -220,6 +220,7 @@ export async function createAppointmentAction(input: AppointmentInput): Promise<
       notes: String(input.notes ?? "").slice(0, 1000),
     });
     await logActivity(input.customerKey ?? `p-${phone}`, "appointment", `Booked for ${formatDateTime(startsAt.getTime())}`, staff.name).catch(() => undefined);
+    await (await import("@/lib/pipeline/store")).autoMove(input.customerKey ?? `p-${phone}`, "appointment", `Booked a visit for ${formatDateTime(startsAt.getTime())}`, staff.name, { add: true, skip: ["purchased"] });
   } catch {
     return NO_DB;
   }
@@ -232,6 +233,17 @@ export async function setAppointmentStatusAction(id: number, status: data.Appoin
   if (!staff) return fail("Your session ended. Sign in again.");
   if (!Number.isInteger(id) || !data.APPOINTMENT_STATUSES.some((s) => s.value === status)) return fail("Unknown appointment.");
   try { await data.setAppointmentStatus(id, status); } catch { return NO_DB; }
+  // The Customer Board follows: a no-show or a cancel goes back to Follow up; showing up is noted.
+  try {
+    const { readyDb } = await import("@/lib/db");
+    const sql = await readyDb();
+    const [a] = sql ? await sql`select customer_key from appointments where id = ${id}` : [];
+    const key = (a?.customer_key as string) ?? null;
+    const board = await import("@/lib/pipeline/store");
+    if (status === "no_show") await board.autoMove(key, "follow_up", "Didn't show up for the visit", staff.name, { skip: ["purchased", "dead"] });
+    else if (status === "canceled") await board.autoMove(key, "follow_up", "Canceled the visit", staff.name, { skip: ["purchased", "dead"] });
+    else if (status === "showed") await board.autoNote(key, "note", "Came in for the visit", staff.name);
+  } catch { /* the board is a record; the status is saved either way */ }
   revalidatePath("/appointments");
   return { ok: true };
 }
