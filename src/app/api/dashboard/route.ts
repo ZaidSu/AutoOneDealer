@@ -10,7 +10,8 @@ import { aiConfigured } from "@/lib/ai/claude";
 import { replyCounts } from "@/lib/ai/replies";
 import { textCounts } from "@/lib/sms";
 import { repliesSince } from "@/lib/ai/followups";
-import { getTodos } from "@/lib/crm/todos";
+import { pipelineCounts, syncPipeline, topToReach } from "@/lib/pipeline/store";
+import { listReps } from "@/lib/db/data";
 import { attempt } from "@/lib/utils/safe";
 import { addDays, dayKey, zonedToUtc } from "@/lib/utils/time";
 
@@ -40,7 +41,11 @@ export async function GET(req: NextRequest) {
           return { waiting: e.waiting + t.waiting, sent: e.sent, texts: t.sent };
         }, { waiting: 0, sent: 0, texts: 0 }),
         attempt("Customer replies", () => repliesSince(since), []),
-        attempt("To do", async () => { const { rows } = await getTodos(); return { count: rows.length, top: rows.slice(0, 5) }; }, { count: 0, top: [] }),
+        attempt("Pipeline", async () => {
+          await syncPipeline().catch(() => null);
+          const [c, top, reps] = await Promise.all([pipelineCounts(), topToReach(5), listReps()]);
+          return { ...c, top: top.map((t) => ({ ...t, repName: reps.find((r) => r.id === t.repId)?.name ?? null })) };
+        }, null),
       ])
     : [];
   const problems = [apptsR, countsR, latestR].map((r) => r?.error).filter(Boolean) as string[];
@@ -52,7 +57,7 @@ export async function GET(req: NextRequest) {
     counts: counts ? { leads: counts.leadsToday, applications: counts.appsToday } : null,
     latest: latestR?.data ?? [],
     replies: repliesR?.data ?? [],
-    todo: todoR?.data ?? { count: 0, top: [] },
+    pipeline: todoR?.data ?? null,
     appointmentsToday: apptsR?.data?.filter((a) => a.status !== "canceled").map((a) => ({ ...a, startsAt: a.startsAt.getTime(), endsAt: undefined })) ?? null,
     // Texts come later; emails are real once the AI key is set.
     ai: { enabled: aiConfigured(), emails: aiR?.data?.sent ?? 0, waiting: aiR?.data?.waiting ?? 0, texts: aiR?.data?.texts ?? 0 },

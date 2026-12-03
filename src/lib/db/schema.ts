@@ -247,6 +247,37 @@ alter table inventory add column if not exists deposit_at timestamptz;
 alter table inventory add column if not exists deposit_by text;
 -- v29: a sale can have a co-buyer; they are their own customer (so the AI follows up with both) tied to the main buyer
 alter table customers add column if not exists co_buyer_of text;
+-- v33: the customer pipeline (New, Urgent follow-up, Follow up, Interested, Purchased, Dead deal) with a reason for every move
+create table if not exists pipeline (
+  customer_key text primary key,
+  stage text not null default 'new',
+  reason text,
+  dead_reason text,
+  entered_at timestamptz not null default now(),
+  stage_at timestamptz not null default now(),
+  last_followed_at timestamptz,
+  last_followed_by text,
+  follow_ups integer not null default 0,
+  moved_by text,
+  added_by text,
+  updated_at timestamptz not null default now()
+);
+create index if not exists pipeline_stage on pipeline (stage, stage_at);
+alter table pipeline enable row level security;
+create table if not exists pipeline_events (
+  id bigserial primary key,
+  customer_key text not null,
+  kind text not null,
+  from_stage text,
+  to_stage text,
+  reason text,
+  by_name text,
+  at timestamptz not null default now()
+);
+create index if not exists pipeline_events_at on pipeline_events (at desc);
+create index if not exists pipeline_events_customer on pipeline_events (customer_key, at);
+alter table pipeline_events enable row level security;
+create index if not exists customers_first_seen on customers (first_seen);
 -- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
 create table if not exists deals (
   id bigserial primary key,

@@ -1170,41 +1170,101 @@ export async function undoSaleAction(customerKey: string): Promise<ActionResult>
   return { ok: true, message: back ? "Removed. The car is back on the lot and the customer is no longer marked as a buyer." : "Removed. The customer is no longer marked as a buyer." };
 }
 
-// ---- Deals: the board of deals (working, pending, done, dead) and their lender funding ----
-type DealForm = import("@/lib/deals/rules").DealInput;
-export async function saveDealAction(id: number | null, input: DealForm): Promise<ActionResult & { item?: import("@/lib/deals/rules").Deal }> {
+// ---- Customer pipeline: where every new customer stands, with a reason for every move and who followed up ----
+type PipelineStage = import("@/lib/pipeline/rules").StageId;
+type CardResult = ActionResult & { card?: import("@/lib/pipeline/rules").PipelineCard | null };
+
+export async function movePipelineAction(key: string, to: string, reason: string): Promise<CardResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  const { cleanDeal } = await import("@/lib/deals/rules");
-  const checked = cleanDeal(input ?? {}, { creating: !id });
+  const { checkReason, stageOf } = await import("@/lib/pipeline/rules");
+  const stage = stageOf(to);
+  const checked = checkReason(stage, reason);
   if (!checked.ok) return fail(checked.error);
   try {
-    const store = await import("@/lib/deals/store");
-    const item = id ? await store.updateDeal(Number(id), checked.value) : await store.createDeal(checked.value, staff.name);
-    if (!item) return fail("That deal was already deleted.");
-    revalidatePath("/deals");
-    return { ok: true, message: id ? "Saved." : "Added.", item };
+    const card = await (await import("@/lib/pipeline/store")).moveCard(String(key), stage, checked.reason, staff.name);
+    if (!card) return fail("That customer isn't in the pipeline anymore.");
+    revalidatePath("/pipeline");
+    return { ok: true, card };
+  } catch (e) { return e instanceof Error && e.message !== "no database" ? fail(e.message) : NO_DB; }
+}
+
+export async function followedUpAction(key: string, note: string, to: string | null, reason: string | null): Promise<CardResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  const { checkReason, stageOf } = await import("@/lib/pipeline/rules");
+  let move: { to: PipelineStage; reason: string } | undefined;
+  if (to) {
+    const stage = stageOf(to);
+    const checked = checkReason(stage, reason || note);
+    if (!checked.ok) return fail(checked.error);
+    move = { to: stage, reason: checked.reason };
+  }
+  try {
+    const card = await (await import("@/lib/pipeline/store")).followedUp(String(key), note, staff.name, move);
+    if (!card) return fail("That customer isn't in the pipeline anymore.");
+    revalidatePath("/pipeline");
+    return { ok: true, message: "Saved.", card };
+  } catch (e) { return e instanceof Error && e.message !== "no database" ? fail(e.message) : NO_DB; }
+}
+
+export async function addPipelineAction(input: { name: string; phone: string; vehicle: string; repId: number | null; stage: string; reason: string }): Promise<CardResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  const { checkReason, stageOf } = await import("@/lib/pipeline/rules");
+  const name = String(input?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (name.length < 2) return fail("Type the customer's name.");
+  const digits = String(input?.phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (!/^[2-9]\d{2}[2-9]\d{6}$/.test(digits)) return fail("Type a 10-digit US phone number.");
+  const stage = stageOf(input?.stage);
+  const checked = checkReason(stage, input?.reason);
+  if (!checked.ok) return fail(checked.error);
+  try {
+    const card = await (await import("@/lib/pipeline/store")).addCard({ name, phone: digits, vehicle: String(input?.vehicle ?? "").trim().slice(0, 120) || null, repId: input?.repId ? Number(input.repId) : null, stage, reason: checked.reason }, staff.name);
+    revalidatePath("/pipeline");
+    return { ok: true, message: "Added.", card };
+  } catch (e) { return e instanceof Error && e.message !== "no database" ? fail(e.message) : NO_DB; }
+}
+
+export async function addToPipelineAction(key: string, stage: string, reason: string): Promise<CardResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  const { checkReason, stageOf } = await import("@/lib/pipeline/rules");
+  const s = stageOf(stage);
+  const checked = checkReason(s, reason);
+  if (!checked.ok) return fail(checked.error);
+  try {
+    const card = await (await import("@/lib/pipeline/store")).addExisting(String(key), s, checked.reason, staff.name);
+    if (!card) return fail("Couldn't find that customer.");
+    revalidatePath("/pipeline");
+    return { ok: true, message: "Added to the pipeline.", card };
+  } catch (e) { return e instanceof Error && e.message !== "no database" ? fail(e.message) : NO_DB; }
+}
+
+export async function setPipelineRepAction(key: string, repId: number | null): Promise<CardResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  try {
+    const card = await (await import("@/lib/pipeline/store")).setCardRep(String(key), repId ? Number(repId) : null);
+    revalidatePath("/pipeline");
+    return { ok: true, card };
   } catch { return NO_DB; }
 }
 
-export async function moveDealAction(id: number, stage: string, beforeId: number | null, afterId: number | null): Promise<ActionResult> {
+export async function removePipelineAction(key: string): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
-  const { stageOf } = await import("@/lib/deals/rules");
   try {
-    const moved = await (await import("@/lib/deals/store")).moveDeal(Number(id), stageOf(stage), beforeId === null ? null : Number(beforeId), afterId === null ? null : Number(afterId));
-    if (!moved) return fail("That deal was already deleted.");
-    revalidatePath("/deals");
-    return { ok: true };
+    await (await import("@/lib/pipeline/store")).removeCard(String(key));
+    revalidatePath("/pipeline");
+    return { ok: true, message: "Taken off the pipeline." };
   } catch { return NO_DB; }
 }
 
-export async function deleteDealAction(id: number): Promise<ActionResult> {
+export async function pipelineHistoryAction(key: string): Promise<{ ok: true; events: import("@/lib/pipeline/rules").PipelineEvent[] } | { ok: false; error: string }> {
   const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
+  if (!staff) return { ok: false, error: "Your session ended. Sign in again." };
   try {
-    await (await import("@/lib/deals/store")).deleteDeal(Number(id));
-    revalidatePath("/deals");
-    return { ok: true, message: "Deleted." };
-  } catch { return NO_DB; }
+    return { ok: true, events: await (await import("@/lib/pipeline/store")).cardHistory(String(key)) };
+  } catch { return { ok: false, error: "Couldn't load the history." }; }
 }

@@ -7,7 +7,7 @@ import Badge from "@/components/leads/Badge";
 import DbNotice from "@/components/ui/DbNotice";
 import PageLoading from "@/components/ui/PageLoading";
 import { useLive } from "@/lib/client/live";
-import type { TodoRow } from "@/lib/crm/todo-rules";
+import type { PipelineCard } from "@/lib/pipeline/rules";
 import type { Lead } from "@/lib/gmail";
 import { displayName, formatMoney, formatPhone } from "@/lib/utils/format";
 
@@ -16,7 +16,7 @@ type Data = {
   state: "ready" | "unreachable" | "not_configured"; dbReady: boolean; tz: string; greeting: string; firstName: string;
   problems: string[]; since: number; counts: { leads: number; applications: number } | null; latest: Lead[];
   replies?: { gmailId: string; customerKey: string | null; name: string | null; email: string; subject: string; body: string; at: number }[];
-  todo?: { count: number; top: TodoRow[] };
+  pipeline?: { new: number; urgent: number; followUp: number; top: (PipelineCard & { repName: string | null })[] } | null;
   appointmentsToday: Appt[] | null; ai: { enabled: boolean; emails: number; waiting?: number; texts: number };
 };
 
@@ -65,25 +65,34 @@ export default function DashboardView() {
         </Link>
       </section>
 
-      <section data-tour="dash-todo" aria-labelledby="todo" className="panel mb-6">
+      <section data-tour="dash-todo" aria-labelledby="reach" className="panel mb-6">
         <div className="panel-head">
-          <h2 id="todo">To do {(data.todo?.count ?? 0) > 0 && <span className="ml-1 rounded-full bg-signal px-2 py-0.5 align-middle text-xs font-semibold text-white">{data.todo!.count}</span>}</h2>
-          <Link href="/todo" className="panel-link">See all</Link>
+          <h2 id="reach">Who to reach out to</h2>
+          <Link href="/pipeline" className="panel-link">Pipeline</Link>
         </div>
-        {(data.todo?.top.length ?? 0) === 0 ? (
-          <p className="px-5 pt-1 pb-5 text-muted">Nothing needs you right now.</p>
+        {data.pipeline && (
+          <p className="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-1 text-sm">
+            <span><span className="font-semibold text-signal">{data.pipeline.urgent}</span> urgent</span>
+            <span><span className="font-semibold">{data.pipeline.followUp}</span> to follow up</span>
+            <span><span className="font-semibold">{data.pipeline.new}</span> new</span>
+          </p>
+        )}
+        {(data.pipeline?.top.length ?? 0) === 0 ? (
+          <p className="px-5 pt-1 pb-5 text-muted">Nobody is waiting right now.</p>
         ) : (
           <ul className="divide-y divide-line px-5 pb-2">
-            {data.todo!.top.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+            {data.pipeline!.top.map((row) => (
+              <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="font-semibold">
-                    <Link href={row.customerKey ? `/customers/${encodeURIComponent(row.customerKey)}` : "/todo"} className="hover:text-signal hover:underline">{displayName(row.name) || (row.phone ? formatPhone(row.phone) : "Customer")}</Link>
+                    <Link href={`/customers/${encodeURIComponent(row.key)}`} className="hover:text-signal hover:underline">{displayName(row.name) || (row.phone ? formatPhone(row.phone) : "Customer")}</Link>
                     {row.vehicle && <span className="ml-2 text-sm font-normal text-muted">{row.vehicle}</span>}
                   </p>
-                  <p className="truncate text-sm text-muted"><span className="font-semibold text-ink">{row.reasons[0].hot ? "Ready to move" : row.reasons[0].label}:</span> {row.reasons[0].detail}</p>
+                  <p className="truncate text-sm text-muted">
+                    <span className={`font-semibold ${row.stage === "urgent" ? "text-signal" : "text-ink"}`}>{row.stage === "urgent" ? "Urgent" : row.stage === "follow_up" ? "Follow up" : "New"}:</span> {row.reason ?? ""}{row.repName ? ` · ${row.repName}` : ""}
+                  </p>
                 </div>
-                {row.phone && <a href={`tel:${row.phone}`} className="btn btn-sm">Call</a>}
+                {row.phone && <a href={`tel:+1${row.phone}`} className="btn btn-sm">Call</a>}
               </li>
             ))}
           </ul>

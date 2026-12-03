@@ -8,7 +8,7 @@ import { getPurchaseFollowup, listPurchases } from "@/lib/sms";
 import { dealership } from "@/lib/dealership";
 import { addDays, dayKey } from "@/lib/utils/time";
 
-export const metadata: Metadata = { title: "Follow-ups" };
+export const metadata: Metadata = { title: "AI Follow-Ups" };
 export const dynamic = "force-dynamic";
 
 type Item = { kind: "checkin" | "staff"; who: string; detail: string; at: number; state: "scheduled" | "due" | "overdue" | "sent"; href: string; customerKey: string | null };
@@ -42,7 +42,7 @@ async function load(): Promise<{ upcoming: Item[]; happened: Item[] }> {
 
 export default async function FollowUpsPage() {
   await requirePageStaff();
-  const header = <PageHeader title="Follow-ups" description="What is scheduled and what already happened: check-in texts after a sale and follow-ups your team set." />;
+  const header = <PageHeader title="AI Follow-Ups" description="What is scheduled and what already happened: check-in texts after a sale and follow-ups your team set." />;
   const state = await dbState();
   if (state !== "ready") return <>{header}<DbNotice state={state} what="Follow-ups" /></>;
   const { upcoming, happened } = await fresh("Follow-ups", load);

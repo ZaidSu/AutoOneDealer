@@ -19,31 +19,29 @@ type NavHeading = { heading: string };
 const NAV: (NavEntry | NavHeading)[] = [
   { href: "/home", label: "Home", icon: "home", tone: "#f59f00" },
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", tone: "#4c6ef5" },
-  { href: "/todo", label: "To do", icon: "todo", tone: "#f03e3e" },
+  { href: "/pipeline", label: "Pipeline", icon: "board", tone: "#7048e8" },
+  { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
   { href: "/inventory", label: "Inventory", icon: "store", tone: "#15aabf" },
-  { href: "/deals", label: "Deals", icon: "board", tone: "#7048e8" },
   { heading: "People" },
   {
-    id: "texts", label: "Texts", icon: "chat", tone: "#12b886", items: [
+    id: "texts", label: "All Texts", icon: "chat", tone: "#12b886", items: [
       { href: "/ai/texts", label: "Conversations", icon: "chat" },
       { href: "/ai/texts/history", label: "History", icon: "chat" },
     ],
   },
   {
-    id: "emails", label: "Emails", icon: "mail", tone: "#7950f2", items: [
+    id: "emails", label: "All Emails", icon: "mail", tone: "#7950f2", items: [
       { href: "/ai/emails", label: "Replies", icon: "mail" },
       { href: "/ai/emails/history", label: "History", icon: "mail" },
       { href: "/inbox", label: "Inbox", icon: "inbox" },
       { href: "/credit-applications", label: "Credit applications", icon: "credit" },
     ],
   },
-  { href: "/leads", label: "Leads", icon: "leads", tone: "#f08c00" },
+  { href: "/leads", label: "All Leads", icon: "leads", tone: "#f08c00" },
   { href: "/contacts", label: "Contacts", icon: "customers", tone: "#339af0" },
-  { href: "/customers", label: "Customers", icon: "customers", tone: "#1c7ed6" },
-  { href: "/follow-ups", label: "Follow-ups", icon: "appointments", tone: "#fd7e14" },
+  { href: "/follow-ups", label: "AI Follow-Ups", icon: "automations", tone: "#fd7e14" },
   { heading: "Dealership" },
   { href: "/sales", label: "Sales", icon: "credit", tone: "#e03131" },
-  { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
   { href: "/analytics", label: "Analytics", icon: "analytics", tone: "#37b24d" },
   {
     id: "more", label: "Other", icon: "settings", tone: "#868e96", items: [
@@ -169,7 +167,7 @@ function CreateMenu() {
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
   const items = [
-    { href: "/deals?new=1", label: "Deal", note: "Track it from working to funded" },
+    { href: "/pipeline?new=1", label: "Customer", note: "Someone who walked in or called" },
     { href: "/sales#log-sale", label: "Record a sale", note: "The AI follows up with the buyer" },
     { href: "/appointments", label: "Appointment", note: "Book a visit or a test drive" },
   ];
@@ -226,9 +224,8 @@ function Nav({ pathname }: { pathname: string }) {
   // The sidebar numbers wait a few seconds after the page opens, so the page's own data gets the database first.
   const [countsReady, setCountsReady] = useState(false);
   useEffect(() => { const t = setTimeout(() => setCountsReady(true), 3500); return () => clearTimeout(t); }, []);
-  const todoCount = useLive<{ count: number; urgent?: number }>("/api/todo/count", { every: 3 * 60_000, enabled: countsReady }).data;
+  const pipelineCount = useLive<{ count: number; urgent?: number }>("/api/pipeline/count", { every: 3 * 60_000, enabled: countsReady }).data;
   const inventoryCount = useLive<{ count: number }>("/api/inventory/count", { every: 5 * 60_000, enabled: countsReady }).data;
-  const dealsOnHold = useLive<{ count: number }>("/api/deals/count", { every: 5 * 60_000, enabled: countsReady }).data;
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(DEFAULT_OPEN);
   // Remember which groups each person keeps open.
   useEffect(() => {
@@ -244,7 +241,7 @@ function Nav({ pathname }: { pathname: string }) {
     <ul className="space-y-px">
       {NAV.map((entry) => {
         if (isHeading(entry)) return <li key={entry.heading} className="px-2.5 pt-5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#9a9b9d]" aria-hidden>{entry.heading}</li>;
-        if (!isGroup(entry)) return <li key={entry.href}><NavLink item={entry} active={isActive(pathname, entry.href)} badge={entry.href === "/todo" ? todoCount?.count : entry.href === "/inventory" ? inventoryCount?.count : entry.href === "/deals" ? dealsOnHold?.count : undefined} urgent={entry.href === "/todo" || entry.href === "/inventory" || entry.href === "/deals"} /></li>;
+        if (!isGroup(entry)) return <li key={entry.href}><NavLink item={entry} active={isActive(pathname, entry.href)} badge={entry.href === "/pipeline" ? pipelineCount?.count : entry.href === "/inventory" ? inventoryCount?.count : undefined} urgent={entry.href === "/pipeline"} /></li>;
         const hasActive = entry.items.some((i) => isActive(pathname, i.href));
         const expanded = hasActive || Boolean(openGroups[entry.id]);
         return (
