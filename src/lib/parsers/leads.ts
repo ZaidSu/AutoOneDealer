@@ -156,7 +156,12 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
       };
     }
     const web = parseWebsiteLead(email.html);
-    return { ...lead, name: web.name, phone: web.phone, email: web.email, location: web.location, comments: web.comments, viewUrl: web.replyUrl, type: "Website inquiry",
+    // CarsForSale sends each lead "from" the customer's name ("Robert Palmer <comm+…@carsforsalemail.com>"): a fallback name.
+    const fromName = /^\s*"?([^"<@]{2,60}?)"?\s*</.exec(email.from)?.[1]?.trim() ?? null;
+    const senderName = fromName && !/cars\s*for\s*sale|carsforsale|no-?reply|comm\b/i.test(fromName) ? fromName : null;
+    const historyReport = /history report/i.test(email.subject);
+    return { ...lead, name: web.name ?? senderName, phone: web.phone, email: web.email, location: web.location, comments: web.comments, viewUrl: web.replyUrl,
+      type: historyReport ? "Pulled a vehicle history report" : "Website inquiry",
       vehicle: web.vehicle ?? vehicleFromSubject(email.subject), stock: web.stock };
   }
 

@@ -104,11 +104,25 @@ export function parseWebsiteLead(html: string): WebsiteLead {
     contactStart = i;
   }
 
+  // "A Vehicle History Report Was Pulled" leads give only a name on its own line above "Reply to Robert" (no phone or
+  // email). That line is the customer's name when its first word matches the button, so it isn't read as a comment.
+  let nameOnly: string | null = null;
+  if (contactStart === end && end > 0) {
+    const above = lines[end - 1];
+    const button = /^Reply to\s+(\S+)/i.exec(lines[end] ?? "")?.[1]?.toLowerCase();
+    const words = above.split(/\s+/);
+    if (button && words.length >= 1 && words.length <= 4 && /^[\p{L}][\p{L}'.\- ]+$/u.test(above) && words[0].toLowerCase() === button) {
+      nameOnly = above;
+      contactStart = end - 1;
+    }
+  }
+
   const commentsAt = lines.findIndex((line) => /^Comments$/i.test(line));
   const comments = commentsAt === -1 ? null : lines.slice(commentsAt + 1, contactStart).join("\n") || null;
 
+  const contact = nameOnly ? { name: nameOnly, phone: null, email: null, location: null } : readContact(lines.slice(contactStart, end));
   return {
-    ...readContact(lines.slice(contactStart, end)),
+    ...contact,
     source: field(lines, "Source") ?? null,
     comments,
     replyUrl: linkByText(html, "Reply to"),

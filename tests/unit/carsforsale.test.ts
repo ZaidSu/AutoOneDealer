@@ -74,3 +74,36 @@ test("website lead reads the car from its Vehicle Information block", () => {
   assert.equal(web.phone, "2145550188");
   assert.equal(web.comments, "Hi. Is this still available? Interested in coming to take a look at it.");
 });
+
+// "New Lead! A Vehicle History Report Was Pulled" (Dec 2026 layout): the name sits alone above "Reply to <first name>",
+// with no phone or email. (Real structure, made-up person.)
+const historyReport = `<table><tr><td>New Lead! A Vehicle History Report Was Pulled!</td></tr>
+<tr><td><span style="font-weight: bold;">Source:</span> carsforsale.com</td></tr>
+<tr><td><table><tr><td>Vehicle Information</td></tr><tr><td><span>Year</span>: 2025<br><span>Make</span>: Honda<br><span>Model</span>: Accord Hybrid<br><span>Color</span>: Black<br><span>Price</span>: $22,995<br><span>Mileage</span>: 1,423 Miles<br><span>Stock #</span>: <br><span>Lot</span>: Auto One Motors<br></td></tr></table></td></tr>
+<tr><td><table><tr><td>Comments</td></tr><tr><td><span style="font-style: italic;">Jordan E pulled a vehicle history report on this Honda Accord Hybrid from Cars For Sale and requested to be contacted.</span></td></tr>
+<tr><td>Jordan Ellis<br><br>   </td></tr>
+<tr id="btnLeadLogin"><td><a href="http://reply.example.com/ls/click?upn=abc">Reply to Jordan</a></td></tr></table></td></tr>
+<tr><td>© 2022 Carsforsale.com<sup>®</sup> All rights reserved.</td></tr></table>`;
+
+test("a history-report lead: the name comes from the line above Reply to, and isn't left in the comments", async () => {
+  const web = parseWebsiteLead(historyReport);
+  assert.equal(web.name, "Jordan Ellis");
+  assert.equal(web.phone, null);
+  assert.equal(web.email, null);
+  assert.equal(web.comments, "Jordan E pulled a vehicle history report on this Honda Accord Hybrid from Cars For Sale and requested to be contacted.");
+  assert.equal(web.vehicle, "2025 Honda Accord Hybrid");
+  assert.equal(web.replyUrl, "http://reply.example.com/ls/click?upn=abc");
+
+  const { parseLead } = await import("../../src/lib/parsers/leads.ts");
+  const lead = parseLead({ from: "Jordan Ellis <comm+735q4e5a@carsforsalemail.com>", subject: "New Lead! A Vehicle History Report Was Pulled - Carsforsale.com", text: "You have a NEW Lead!", html: historyReport });
+  assert.ok(lead);
+  assert.equal(lead.name, "Jordan Ellis");
+  assert.equal(lead.type, "Pulled a vehicle history report");
+  assert.equal(lead.provider, "CarsForSale");
+});
+
+test("a lead line that isn't the customer's name isn't taken as one", () => {
+  const html = historyReport.replace("Jordan Ellis<br>", "Call me after 5<br>");
+  assert.equal(parseWebsiteLead(html).name, null);
+  // The sender's name still fills in when the body has none.
+});

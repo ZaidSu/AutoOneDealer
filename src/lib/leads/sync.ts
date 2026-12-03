@@ -131,7 +131,8 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
       const bad = await sql`select message_id, kind from leads
         where not ignored and received_at >= now() - interval '120 days'
           and ((kind = 'application' and (name is null or name = '' or name ~* '^(vehicle information|finance application|you have a new|year\\s*:|make\\s*:)'))
-            or (provider ilike '%carsforsale%' and vehicle is null))
+            or (provider ilike '%carsforsale%' and vehicle is null)
+            or (provider ilike '%carsforsale%' and kind = 'inquiry' and (name is null or name = '') and comments ilike '%vehicle history report%'))
         order by received_at desc limit 80`;
       // Emails that can't be fixed (no name or car in them) are remembered, so they aren't re-read every 5 minutes.
       const [gaveUpRow] = await sql`select value from app_settings where key = 'lead_repair_gave_up'`;
@@ -144,10 +145,11 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
         try {
           const lead = await readLead(gmail, row.message_id);
           const goodName = Boolean(lead?.name) && !BAD_NAME.test(lead!.name!); // the same test the query above uses, so a "fixed" row really leaves the list
-          const useful = row.kind === "application" ? goodName : Boolean(lead?.vehicle);
+          const useful = row.kind === "application" ? goodName : Boolean(lead?.vehicle) || goodName;
           if (lead && useful) {
             await sql`update leads set name = ${goodName ? lead.name : null}, phone = coalesce(${lead.phone}, phone), email = coalesce(${lead.email}, email),
-              location = coalesce(${lead.location}, location), vehicle = coalesce(${lead.vehicle}, vehicle), stock = coalesce(${lead.stock}, stock)
+              location = coalesce(${lead.location}, location), vehicle = coalesce(${lead.vehicle}, vehicle), stock = coalesce(${lead.stock}, stock),
+              comments = coalesce(${lead.comments}, comments)
               where message_id = ${row.message_id}`;
             fixed++;
           } else {
