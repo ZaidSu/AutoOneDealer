@@ -1,13 +1,15 @@
 "use client";
 import { useState, useTransition } from "react";
-import { addChargeAction, removeChargeAction, setMonthlyPriceAction } from "@/app/actions";
+import { addChargeAction, cancelScheduledPriceAction, removeChargeAction, scheduleMonthlyPriceAction, setMonthlyPriceAction } from "@/app/actions";
 
-type Props = { monthly: number | null; charges: { id: string; label: string; cents: number }[]; dashboardUrl: string; nextDate: string | null };
+type Props = { monthly: number | null; charges: { id: string; label: string; cents: number }[]; dashboardUrl: string; nextDate: string | null; scheduled: { cents: number; from: string } | null };
 const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 /** Developer-only: change the monthly price and add or remove one-time charges. Saved in Stripe; the bill preview updates after. */
-export default function StripePricesForm({ monthly, charges, dashboardUrl, nextDate }: Props) {
+export default function StripePricesForm({ monthly, charges, dashboardUrl, nextDate, scheduled }: Props) {
   const [price, setPrice] = useState(monthly === null ? "" : (monthly / 100).toFixed(2));
+  const [later, setLater] = useState("");
+  const [laterFrom, setLaterFrom] = useState("");
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -27,6 +29,23 @@ export default function StripePricesForm({ monthly, charges, dashboardUrl, nextD
           <label className="field">Price per month ($)<input className="input w-40" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
           <button type="button" className="btn" disabled={pending} onClick={() => run(() => setMonthlyPriceAction(price))}>{pending ? "Saving…" : "Save price"}</button>
         </div>
+      </div>
+
+      <div>
+        <h3 className="font-semibold">Change the price later</h3>
+        <p className="text-sm text-muted">For a change that starts after the next bill. Pick a day after that bill (for example, the 4th): on that day the new price goes into Stripe, and the bill after it is the first at the new price.</p>
+        {scheduled ? (
+          <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-paper px-3 py-2">
+            <span>On <span className="font-semibold">{new Date(`${scheduled.from}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</span> the price changes to <span className="font-semibold">{usd(scheduled.cents)}</span> a month.</span>
+            <button type="button" className="btn btn-sm" disabled={pending} onClick={() => run(() => cancelScheduledPriceAction())}>Cancel it</button>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <label className="field">New price per month ($)<input className="input w-40" inputMode="decimal" value={later} placeholder="429" onChange={(e) => setLater(e.target.value)} /></label>
+            <label className="field">Change it on<input className="input w-44" type="date" value={laterFrom} onChange={(e) => setLaterFrom(e.target.value)} /></label>
+            <button type="button" className="btn" disabled={pending} onClick={() => run(() => scheduleMonthlyPriceAction(later, laterFrom))}>Schedule</button>
+          </div>
+        )}
       </div>
 
       <div>

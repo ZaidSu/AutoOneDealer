@@ -112,6 +112,14 @@ export async function GET(req: NextRequest) {
     if (left() < 6_000) throw new Error("out of time this run, will continue next run");
     if (stripeBillingOn()) {
       // Billing lives in Stripe. AutoDash only adds last month's extra-usage charges to the customer there (once a month).
+      // A price change scheduled on the Billing page goes into Stripe on its day.
+      try {
+        const { applyScheduledPrice } = await import("@/lib/billing/stripe-sync");
+        const { dayKey } = await import("@/lib/utils/time");
+        const { dealership } = await import("@/lib/dealership");
+        const changed = await applyScheduledPrice(dayKey(Date.now(), dealership.timeZone));
+        if (changed) report.price = changed;
+      } catch (error) { report.price = `failed (will retry next run): ${error instanceof Error ? error.message : "unknown"}`; }
       const prev = previousPeriod(periodOf());
       report.billing = `Stripe: ${await addUsageChargesToStripe(prev, await usageFor(prev), await getBillingSettings(), periodLabel(prev))}`;
     } else {

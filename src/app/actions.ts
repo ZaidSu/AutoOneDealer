@@ -411,6 +411,24 @@ export async function setMonthlyPriceAction(dollars: string): Promise<ActionResu
     return `Saved in Stripe. The monthly price is now $${(cents / 100).toFixed(2)}, starting with the next invoice.`;
   });
 }
+/** The new monthly price starts later: it is put into Stripe on `from` (a day after the last bill at the old price). */
+export async function scheduleMonthlyPriceAction(dollars: string, from: string): Promise<ActionResult> {
+  const staff = await requireStaff();
+  return stripeEdit(async (s, m) => {
+    const cents = m.parseDollars(dollars);
+    if (!m.monthlyOk(cents)) throw new Error("Enter the monthly price like 429 or 429.00 (between $1 and $10,000).");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(from))) throw new Error("Pick the day the change happens.");
+    const { dayKey } = await import("@/lib/utils/time");
+    const { dealership } = await import("@/lib/dealership");
+    if (from <= dayKey(Date.now(), dealership.timeZone)) throw new Error("Pick a day after today (or use Save price to change it now).");
+    await s.scheduleStripeMonthlyPrice(cents!, from, staff?.name ?? "Developer");
+    const day = new Date(`${from}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    return `Scheduled. On ${day} the monthly price changes to $${(cents! / 100).toFixed(2)} in Stripe, starting with the bill after that.`;
+  });
+}
+export async function cancelScheduledPriceAction(): Promise<ActionResult> {
+  return stripeEdit(async (s) => { await s.cancelScheduledPrice(); return "The scheduled price change is canceled. Nothing changed in Stripe."; });
+}
 export async function addChargeAction(label: string, dollars: string): Promise<ActionResult> {
   return stripeEdit(async (s, m) => {
     const cents = m.parseDollars(dollars);

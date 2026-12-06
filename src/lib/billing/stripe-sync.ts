@@ -149,3 +149,30 @@ export async function removeStripeCharge(id: string): Promise<void> {
   await stripeDelete(`invoiceitems/${id}`);
   refreshStripeBilling();
 }
+
+// ---- A price change that waits (for example: the January bill stays the same, the new price starts with February's). ----
+export type ScheduledPrice = { cents: number; from: string /* YYYY-MM-DD, Dallas time */; setBy: string; setAt: number };
+const SCHEDULE_KEY = "billing_price_change";
+
+export async function getScheduledPrice(): Promise<ScheduledPrice | null> {
+  try {
+    const raw = await getSetting(SCHEDULE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as ScheduledPrice;
+    return Number.isFinite(s.cents) && /^\d{4}-\d{2}-\d{2}$/.test(s.from) ? s : null;
+  } catch { return null; }
+}
+export async function scheduleStripeMonthlyPrice(cents: number, from: string, setBy: string): Promise<void> {
+  await setSetting(SCHEDULE_KEY, JSON.stringify({ cents, from, setBy, setAt: Date.now() } satisfies ScheduledPrice));
+}
+export async function cancelScheduledPrice(): Promise<void> {
+  await setSetting(SCHEDULE_KEY, "");
+}
+/** On the 5-minute timer: on or after the chosen day, changes the price in Stripe (it then applies from the next invoice). */
+export async function applyScheduledPrice(today: string): Promise<string | null> {
+  const s = await getScheduledPrice();
+  if (!s || today < s.from) return null;
+  await setStripeMonthlyPrice(s.cents);
+  await cancelScheduledPrice();
+  return `monthly price changed to $${(s.cents / 100).toFixed(2)} (scheduled for ${s.from})`;
+}

@@ -15,7 +15,7 @@ import {
 import { balanceView, WARN_DAYS, type BalanceView } from "@/lib/billing/balance";
 import { gocardlessConfigured, gocardlessSandbox } from "@/lib/billing/gocardless";
 import { stripeConfigured, stripeTestMode } from "@/lib/billing/stripe";
-import { stripeBillingOn, stripeDashboardUrl, stripeEmptyReason, stripePendingCharges, stripeSubscription, stripeUpcoming } from "@/lib/billing/stripe-sync";
+import { getScheduledPrice, stripeBillingOn, stripeDashboardUrl, stripeEmptyReason, stripePendingCharges, stripeSubscription, stripeUpcoming } from "@/lib/billing/stripe-sync";
 import { money, periodLabel, totals, type Invoice } from "@/lib/billing/types";
 import { dbState, fresh } from "@/lib/db";
 import { dayKey } from "@/lib/utils/time";
@@ -61,6 +61,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const upcoming = inStripe && !current ? await stripeUpcoming().catch(() => null) : null;
   const stripeWhy = inStripe && !current && !upcoming && manage ? await stripeEmptyReason().catch(() => null) : null;
   const editor = inStripe && manage ? await Promise.all([stripeSubscription().catch(() => null), stripePendingCharges().catch(() => [])]) : null;
+  const scheduledPrice = inStripe ? await getScheduledPrice().catch(() => null) : null;
   const previewItems = current || inStripe ? null : await fresh("Bill preview", () => draftItems(period, settings));
   const preview = upcoming ? { items: upcoming.items, subtotal: upcoming.subtotal, tax: upcoming.tax, total: upcoming.total }
     : previewItems ? { items: previewItems, ...totals(previewItems, settings) } : null;
@@ -104,6 +105,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       )}
 
       <BalanceCard view={balance} lastPaid={lastPaid} />
+
+      {scheduledPrice && (
+        <p className="mb-6 rounded-lg border border-[#cdd6fb] bg-[#eef1fe] px-4 py-3 text-[15px]">
+          <span className="font-semibold">Price change coming up:</span> the next bill stays at the current price. Starting with the bill after{" "}
+          {new Date(`${scheduledPrice.from}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" })}, the monthly price is{" "}
+          <span className="font-semibold">{(scheduledPrice.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>.
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         {/* This month's bill */}
@@ -255,7 +264,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <section aria-labelledby="prices" className="mt-10">
           <h2 id="prices" className="text-lg font-semibold">Prices and billing <span className="text-sm font-normal text-muted">(only you, the developer, see this)</span></h2>
           <p className="mb-3 text-sm text-muted">Changes are saved in Stripe, and the bill above updates right after.</p>
-          <StripePricesForm monthly={editor[0]?.amountCents ?? null} charges={editor[1]} dashboardUrl={stripeDashboardUrl()} nextDate={upcoming?.date ?? null} />
+          <StripePricesForm monthly={editor[0]?.amountCents ?? null} charges={editor[1]} dashboardUrl={stripeDashboardUrl()} nextDate={upcoming?.date ?? null} scheduled={scheduledPrice} />
         </section>
       )}
       <Receipts invoices={invoices} />
