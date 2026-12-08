@@ -1,5 +1,6 @@
 // AI email replies to new leads: Claude writes a draft, a person approves it, AutoDash sends it from the
 // dealership Gmail to the customer's own address. Every draft and every sent email is kept in ai_replies.
+import { CARZING_FROM } from "@/lib/parsers/carzing";
 import { DEPOSIT_RULES, riskyPromise } from "@/lib/ai/status-rules";
 import { dealershipFacts } from "@/lib/ai/facts";
 export { dealershipFacts };
@@ -65,11 +66,15 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
   // Recent leads with an email that don't have a reply row yet: from the AI start day on, and at most 2 days old.
   // Oldest first, so nobody waits longest.
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
-  // CarZing leads weren't read before December 8, 2026: those get 3 days, so the ones from just before are answered too.
-  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), Date.now() - 3 * 86400_000));
+  // CarZing leads weren't read before December 8, 2026: every CarZing lead from November 1 on is answered once.
+  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), CARZING_FROM.getTime()));
   const leads = await sql`
     select l.* from leads l
-    where not l.ignored and l.email is not null and l.email <> '' and (l.received_at >= ${since} or (l.provider = 'CarZing' and l.received_at >= ${sinceCarZing}))
+    where not l.ignored and l.email is not null and l.email <> '' and (l.received_at >= ${since} or (l.provider = 'CarZing' and l.received_at >= ${sinceCarZing}
+        -- an older CarZing lead is skipped if someone on the team already texted them, they bought, or they have a visit booked
+        and (l.customer_key is null or (not exists (select 1 from customers cu where cu.key = l.customer_key and cu.purchased_at is not null)
+        and not exists (select 1 from sms_messages sm where sm.customer_key = l.customer_key and sm.direction = 'out' and not sm.ai and sm.status <> 'discarded')
+        and not exists (select 1 from appointments ap where ap.customer_key = l.customer_key)))))
       and not exists (select 1 from ai_replies r where r.lead_id = l.message_id)
     order by l.received_at asc limit ${max}`;
   if (leads.length === 0) return { drafted: 0, sent: 0, skipped: 0, waiting: null };

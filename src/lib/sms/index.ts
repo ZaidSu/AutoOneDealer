@@ -1,5 +1,6 @@
 // Texting: conversations with customers, STOP/START handling, and AI replies that sound like a real salesperson.
 // Every text (sent, received, or an AI draft waiting for approval) is a row in sms_messages.
+import { CARZING_FROM } from "@/lib/parsers/carzing";
 import { typingDelayMs } from "@/lib/ai/typing";
 import { firstTextBody } from "@/lib/sms/first-text";
 import { CONVERSATION_RULES, DEPOSIT_RULES, isNoReply, riskyPromise, staySilentAfter } from "@/lib/ai/status-rules";
@@ -313,10 +314,14 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
   const sql = await readyDb();
   if (!sql) return { ...none, waiting: "The database isn't connected." };
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
-  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), Date.now() - 3 * 86400_000)); // see replies.ts
+  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), CARZING_FROM.getTime())); // see replies.ts
   const leads = await sql`
     select * from leads where not ignored and not sms_handled and phone is not null and phone <> ''
-      and (received_at >= ${since} or (provider = 'CarZing' and received_at >= ${sinceCarZing}))
+      and (received_at >= ${since} or (provider = 'CarZing' and received_at >= ${sinceCarZing}
+        -- an older CarZing lead is skipped if someone on the team already texted them, they bought, or they have a visit booked
+        and (customer_key is null or (not exists (select 1 from customers cu where cu.key = leads.customer_key and cu.purchased_at is not null)
+        and not exists (select 1 from sms_messages sm where sm.customer_key = leads.customer_key and sm.direction = 'out' and not sm.ai and sm.status <> 'discarded')
+        and not exists (select 1 from appointments ap where ap.customer_key = leads.customer_key)))))
     order by received_at asc limit ${max}`;
   if (!leads.length) return { ...none, waiting: null };
 

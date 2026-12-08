@@ -4,6 +4,9 @@
 //   Vehicle Info / *2018 TOYOTA TACOMA* / TRD SPORT / 89,108 miles / $22,995 / Stock #: / Last 6 VIN: 174690
 import { readContact } from "./contact.ts";
 
+/** CarZing leads from this day on get the AI's first email and text (they weren't read before December 8, 2026). */
+export const CARZING_FROM = new Date("2026-11-01T05:00:00Z"); // midnight Nov 1, Dallas time
+
 export const isCarZing = (from: string, subject: string) =>
   /carzing\.com/i.test(from) || (/westlakefinancial\.com/i.test(from) && /customer inquiry/i.test(subject));
 

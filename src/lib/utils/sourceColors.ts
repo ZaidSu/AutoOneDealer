@@ -8,7 +8,7 @@ const KNOWN: [RegExp, string][] = [
   [/^carfax/i, "#1c3f94"],           // navy
   [/^carsforsale/i, "#c2255c"],      // raspberry
   [/^facebook/i, "#1877f2"],         // blue
-  [/^carzing/i, "#fab005"],          // yellow
+  [/^carzing/i, "#e4572e"],          // CarZing orange
   [/^offerup/i, "#37b24d"],          // light green
   [/^truecar/i, "#3bc9db"],          // cyan
   [/^ncu|credit union/i, "#5c940d"], // olive
