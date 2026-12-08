@@ -313,8 +313,10 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
   const sql = await readyDb();
   if (!sql) return { ...none, waiting: "The database isn't connected." };
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
+  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), Date.now() - 3 * 86400_000)); // see replies.ts
   const leads = await sql`
-    select * from leads where not ignored and not sms_handled and phone is not null and phone <> '' and received_at >= ${since}
+    select * from leads where not ignored and not sms_handled and phone is not null and phone <> ''
+      and (received_at >= ${since} or (provider = 'CarZing' and received_at >= ${sinceCarZing}))
     order by received_at asc limit ${max}`;
   if (!leads.length) return { ...none, waiting: null };
 

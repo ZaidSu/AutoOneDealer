@@ -65,9 +65,11 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
   // Recent leads with an email that don't have a reply row yet: from the AI start day on, and at most 2 days old.
   // Oldest first, so nobody waits longest.
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
+  // CarZing leads weren't read before December 8, 2026: those get 3 days, so the ones from just before are answered too.
+  const sinceCarZing = new Date(Math.max(aiStartDate().getTime(), Date.now() - 3 * 86400_000));
   const leads = await sql`
     select l.* from leads l
-    where not l.ignored and l.email is not null and l.email <> '' and l.received_at >= ${since}
+    where not l.ignored and l.email is not null and l.email <> '' and (l.received_at >= ${since} or (l.provider = 'CarZing' and l.received_at >= ${sinceCarZing}))
       and not exists (select 1 from ai_replies r where r.lead_id = l.message_id)
     order by l.received_at asc limit ${max}`;
   if (leads.length === 0) return { drafted: 0, sent: 0, skipped: 0, waiting: null };

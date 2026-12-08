@@ -124,6 +124,16 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
       }
     }
 
+    // 1b2. CarZing leads (and Westlake "Customer Inquiry" ones) weren't read before December 2026: look back once.
+    const [catchupCz] = await sql`select value from app_settings where key = 'catchup_carzing'`;
+    if (!catchupCz && Date.now() < deadline - 3000) {
+      const since = Math.floor(dataStartDate().getTime() / 1000);
+      const result = await gmail.listPage(`(from:carzing.com OR subject:"customer inquiry") -in:sent -in:drafts after:${since}`, PAGE);
+      if (await importIds(result.ids)) {
+        await sql`insert into app_settings (key, value) values ('catchup_carzing', 'done') on conflict (key) do update set value = 'done'`;
+      }
+    }
+
     // 1c. Repairs for leads saved before the parser learned CarsForSale's newer email layout: loan applications with a
     //     missing or wrong applicant name, and website leads with no car. Re-reads those emails and fixes the rows.
     //     Only touches bad rows, so once they're fixed it costs one small query.

@@ -3,6 +3,7 @@
 // No project imports (unit tested directly).
 import { containsAdf, parseAdf } from "./adf.ts";
 import { parseFinanceApplication, parseWebsiteLead } from "./carsforsale.ts";
+import { isCarZing, parseCarZing } from "./carzing.ts";
 import { findEmail, findPhone, readContact } from "./contact.ts";
 import { htmlToLines, htmlToText } from "./html.ts";
 import { parseOfferUp } from "./offerup.ts";
@@ -139,7 +140,10 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   const fromAutotrader = /autotrader\.com|coxautoinc\.com/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject)
     && /inquir|shopper|message|interested|request|question|contact|quote|offer|appointment|availability/i.test(email.subject)
     && !/receipt|invoice|statement|newsletter|webinar|report|performance|account|password|unsubscribe|billing|survey/i.test(email.subject);
-  const kind = leadKind(email.subject) ?? (fromCarfax || fromCarCode || fromAutotrader ? "inquiry" : null);
+  // CarZing (and Westlake's "Customer Inquiry", the same CarZing email): the subject says "Customer Inquiry", not "lead".
+  const fromCarZing = isCarZing(email.from, email.subject) && /customer inquiry|lead/i.test(email.subject) && !/^\s*(re|fwd?)\s*:/i.test(email.subject)
+    && !/pre-?qualif/i.test(email.subject);
+  const kind = leadKind(email.subject) ?? (fromCarfax || fromCarCode || fromAutotrader || fromCarZing ? "inquiry" : null);
   if (!kind) return null;
   const provider = providerFor(email.from, email.subject);
   const lead = empty(kind, provider, typeFromSubject(email.subject, kind));
@@ -163,6 +167,13 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
     return { ...lead, name: web.name ?? senderName, phone: web.phone, email: web.email, location: web.location, comments: web.comments, viewUrl: web.replyUrl,
       type: historyReport ? "Pulled a vehicle history report" : "Website inquiry",
       vehicle: web.vehicle ?? vehicleFromSubject(email.subject), stock: web.stock };
+  }
+
+  // 1b. CarZing customer inquiries.
+  if (fromCarZing) {
+    const lines = (email.text.trim() ? email.text.split(/\r?\n/) : email.html ? htmlToLines(email.html) : []).map((l) => l.trim()).filter(Boolean);
+    const cz = parseCarZing(lines) ?? (email.html ? parseCarZing(htmlToLines(email.html)) : null);
+    if (cz) return { ...lead, kind: "inquiry", provider: "CarZing", type: "Customer inquiry", ...cz, vehicle: cz.vehicle ?? vehicleFromSubject(email.subject) };
   }
 
   // 2. Westlake Financial pre-qualifications: each label on its own line, the value on the next.
