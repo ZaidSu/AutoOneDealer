@@ -579,6 +579,18 @@ export async function savePurchaseFollowupAction(on: boolean, days: number, mess
   return { ok: true, message: on ? `Saved. Customers get a follow-up text ${d} day${d === 1 ? "" : "s"} after they're marked purchased.` : "Saved. Purchase follow-up texts are off." };
 }
 
+export async function saveCheckInSettingsAction(on: boolean, firstDays: number, secondDays: number): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
+  const days = [Math.round(Number(firstDays)), Math.round(Number(secondDays))];
+  if (days.some((d) => !Number.isFinite(d) || d < 1 || d > 14)) return fail("Pick a number of days from 1 to 14.");
+  const { saveCheckInSettings } = await import("@/lib/ai/checkins");
+  try { await saveCheckInSettings({ on: Boolean(on), firstDays: days[0], secondDays: days[1] }); } catch { return NO_DB; }
+  revalidatePath("/ai/automations");
+  return { ok: true, message: on ? "Saved. Quiet customers get two follow-ups, then the AI leaves them alone." : "Saved. The AI won't follow up with quiet customers." };
+}
+
 export async function saveAiScheduleAction(input: { days: number[]; from: string; to: string }): Promise<ActionResult> {
   const staff = await requireStaff();
   if (!staff) return fail("Your session ended. Sign in again.");
@@ -592,54 +604,6 @@ export async function saveAiScheduleAction(input: { days: number[]; from: string
     revalidatePath("/ai/automations"); revalidatePath("/ai/emails"); revalidatePath("/ai/texts");
     return { ok: true, message: `Saved. The AI works ${describeSchedule(saved)} (Dallas time).` };
   } catch { return NO_DB; }
-}
-
-export async function saveDigestSettingsAction(input: { on: boolean; everyMin: number; to: string; anyTime?: boolean; appointments?: boolean; inventory?: boolean }): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
-  const { DIGEST_EVERY, saveDigestSettings } = await import("@/lib/ai/digest");
-  const everyMin = Math.round(Number(input?.everyMin));
-  if (!(DIGEST_EVERY as readonly number[]).includes(everyMin)) return fail("Pick how often from the list.");
-  const to = String(input?.to ?? "").trim().toLowerCase();
-  if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return fail("That email address doesn't look right.");
-  try { await saveDigestSettings({ on: Boolean(input?.on), everyMin, to, anyTime: Boolean(input?.anyTime), appointments: input?.appointments === true, inventory: input?.inventory === true }); } catch { return NO_DB; }
-  revalidatePath("/ai/automations");
-  return { ok: true, message: input?.on ? `Saved. An update goes out about every ${everyMin} minutes while the AI is working, if anything happened.` : "Saved. Update emails are off." };
-}
-
-export async function sendDigestNowAction(): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
-  const { sendDigestIfDue } = await import("@/lib/ai/digest");
-  try {
-    const r = await sendDigestIfDue({ force: true });
-    revalidatePath("/ai/automations");
-    return r.sent ? { ok: true, message: `Update email ${r.reason}. Check the inbox.` } : fail(`Couldn't send it: ${r.reason}.`);
-  } catch (error) { return fail(error instanceof Error ? error.message : "Couldn't send the update."); }
-}
-
-export async function saveAlertSettingsAction(input: unknown): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
-  const { cleanAlertSettings, saveAlertSettings } = await import("@/lib/ai/alerts");
-  try { await saveAlertSettings(cleanAlertSettings(input)); } catch { return NO_DB; }
-  revalidatePath("/ai/automations");
-  return { ok: true, message: "Saved." };
-}
-
-export async function sendMorningBriefingNowAction(): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  if (!can.editAiSettings(staff.role)) return fail(AI_EDIT_DENIED);
-  const { runAlerts } = await import("@/lib/ai/alerts");
-  try {
-    const r = await runAlerts({ forceMorning: true });
-    revalidatePath("/ai/automations");
-    return r.morning ? { ok: true, message: `Sent: ${r.morning}` } : fail("Couldn't send it. Gmail may not be able to send yet.");
-  } catch (error) { return fail(error instanceof Error ? error.message : "Couldn't send."); }
 }
 
 export async function acceptAgreementAction(): Promise<ActionResult> {

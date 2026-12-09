@@ -4,8 +4,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { checkCustomerReplies, draftFollowups } from "@/lib/ai/followups";
-import { runAlerts } from "@/lib/ai/alerts";
-import { sendDigestIfDue } from "@/lib/ai/digest";
 import { draftNewReplies } from "@/lib/ai/replies";
 import { setSetting } from "@/lib/db/data";
 import { chargeDueBillsByCard, collectOpenBills, ensureInvoice, getBillingSettings, periodOf, previousPeriod, usageFor } from "@/lib/billing";
@@ -16,7 +14,8 @@ import { recordGmailCheck } from "@/lib/gmail/health";
 import { syncLeads } from "@/lib/leads/sync";
 import { enrichInventory, inventoryHousekeeping, inDailyWindow, runDailyRead, seedInventoryOnce } from "@/lib/inventory/store";
 import { syncReviews } from "@/lib/reviews/store";
-import { sendPurchaseFollowups, textNewLeads } from "@/lib/sms";
+import { catchUpTexts, sendPurchaseFollowups, textNewLeads } from "@/lib/sms";
+import { sendCheckIns } from "@/lib/ai/checkins";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -60,20 +59,6 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     report.pipeline = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
-  // The update emails come right after the lead import and BEFORE the slow AI-writing steps below. Those can take most of this
-  // run's 60 seconds, and a timer run that is cut off never reaches anything after them (which is why updates went missing).
-  try {
-    const digest = await within(Math.min(12_000, left()), sendDigestIfDue());
-    report.digest = digest.sent ? digest.reason : `not sent: ${digest.reason}`;
-  } catch (error) {
-    report.digest = `failed: ${error instanceof Error ? error.message : "unknown"}`;
-  }
-  try {
-    const extra = await within(Math.min(10_000, left()), runAlerts());
-    if (Object.keys(extra).length) report.alerts = extra;
-  } catch (error) {
-    report.alerts = `failed: ${error instanceof Error ? error.message : "unknown"}`;
-  }
   // Copy the website's inventory into the database. Runs after the timer has answered, so a slow website can't hold up
   // or break the rest of the timer. The result shows on the Inventory page.
   after(async () => {
@@ -98,6 +83,12 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     report.ai = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
+  // Texts that arrived while the AI was off (customers waiting on us come before anything we start).
+  try {
+    report.textCatchUp = left() > 9_000 ? await within(left() - 3_000, catchUpTexts({ max: 2 })) : "skipped (out of time, next run)";
+  } catch (error) {
+    report.textCatchUp = `failed: ${error instanceof Error ? error.message : "unknown"}`;
+  }
   try {
     report.newLeadTexts = left() > 8_000 ? await within(left() - 3_000, textNewLeads({ max: 3 })) : "skipped (out of time, next run)";
   } catch (error) {
@@ -107,6 +98,12 @@ export async function GET(req: NextRequest) {
     report.purchaseFollowups = left() > 8_000 ? await within(left() - 3_000, sendPurchaseFollowups({ max: 3 })) : "skipped (out of time, next run)";
   } catch (error) {
     report.purchaseFollowups = `failed: ${error instanceof Error ? error.message : "unknown"}`;
+  }
+  // People who went quiet: at most two follow-ups each.
+  try {
+    report.checkIns = left() > 12_000 ? await within(left() - 5_000, sendCheckIns({ max: 2 })) : "skipped (out of time, next run)";
+  } catch (error) {
+    report.checkIns = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
   try {
     if (left() < 6_000) throw new Error("out of time this run, will continue next run");

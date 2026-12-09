@@ -193,7 +193,7 @@ function Board({ byStage, repName, onOpen, onFollow, onDrop }: {
                 <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-full" style={{ background: s.color }} />{s.label}<span className="ml-auto rounded-full px-2 text-sm font-semibold tabular-nums" style={{ background: s.soft, color: s.color }}>{list.length}</span></span>
               </h2>
               <p className="px-2 pb-2 text-xs text-muted">{s.note}</p>
-              <ul className="grid gap-2">
+              <ul className="grid grid-cols-1 gap-2">
                 {visible.map((c) => {
                   const late = isOverdue(c);
                   const rep = repName(c.repId);

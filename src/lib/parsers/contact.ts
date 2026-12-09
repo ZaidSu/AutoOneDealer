@@ -15,10 +15,14 @@ export function digits(value: string) {
  *  mistyped number (an extra 1 in front, a digit missing at the end): texts to it can never arrive, so it isn't used. */
 export const isUsNumber = (ten: string) => /^[2-9]\d{2}[2-9]\d{6}$/.test(ten);
 
+/** 800/888/877... numbers belong to companies (listing sites' support lines, lenders), never to a shopper. Taking one from
+ *  an email's footer once merged many people into one "customer" and texted Autotrader's support line again and again. */
+export const isTollFree = (ten: string) => /^8(?:00|33|44|55|66|77|88)\d{7}$/.test(ten);
+
 export function normalizePhone(value: string | null | undefined): string | null {
   const d = digits(String(value ?? ""));
   const ten = d.length === 10 ? d : d.length === 11 && d.startsWith("1") ? d.slice(1) : null;
-  return ten && isUsNumber(ten) ? ten : null;
+  return ten && isUsNumber(ten) && !isTollFree(ten) ? ten : null;
 }
 
 export function isPhone(line: string) {

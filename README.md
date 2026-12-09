@@ -98,21 +98,17 @@ AutoDash sends it from the dealership Gmail to the customer (never back to the l
 - Needs `ANTHROPIC_API_KEY` in Vercel, Gmail reconnected once so it can send, and the timer below.
 - Code: `src/lib/ai/replies.ts` (drafting, sending), `src/lib/ai/claude.ts` (API call), table `ai_replies`.
 
-### Update emails and other alerts (AI > Automations)
-
-All go to the dealership inbox (or any address set there), only need Gmail reconnected once so it can send, and each has its own switch:
-
-- **Update email** (default every 1 h 30 min): who to contact, what the AI emailed, drafts waiting. Options: also send outside AI hours, include appointments, include new/sold cars. The page shows why the last timer check did or didn't send.
-- **Customer waiting**: a new customer nobody has contacted after 30 min to 4 h.
-- **Morning briefing**: once a day at 5 to 12 AM: today's appointments, who is waiting, drafts waiting.
-- **Inventory problem**: the website's cars couldn't be read for 2 to 12 hours (the AI then can't check cars).
-- Code: `src/lib/ai/digest.ts`, `src/lib/ai/alerts.ts`. They run early in `/api/cron/tick`, before the slow AI-writing steps.
-
 ### The timer (cron-job.org)
 
 `/api/cron/tick` pulls new leads and writes AI drafts. cron-job.org calls it every 5 minutes so this happens even
 when nobody has AutoDash open. Set `CRON_SECRET` in Vercel to a long random string, then create a cron job for
 `https://auto-one-dealer.vercel.app/api/cron/tick?key=<CRON_SECRET>` every 5 minutes.
+
+### Follow-ups when a customer goes quiet (AI > Automations)
+- At most **two** per customer, ever: about 1 day after our last message, then about 3 days after that (both changeable). Then the AI leaves them alone.
+- It stays out if the team wrote or called, or the customer asked for a person, booked a visit, bought, said no, replied STOP or unsubscribe, or the text/email failed.
+- Code: `src/lib/ai/checkins.ts`, rules in `followup-plan.ts`, table `ai_followups` (`n = 0` means "leave them alone").
+- **One failed text and AutoDash stops texting that number** (`src/lib/sms/block-rules.ts`). If they text first, it turns back on.
 
 ## AI texting (Twilio)
 
@@ -120,7 +116,7 @@ Customers text the dealership number; the text shows on their customer page (liv
 messages**. During AI hours the AI writes a short, friendly reply; with **Automatic texting** off (default) staff
 approve it, on = it sends itself. Staff can also text from the customer page. The first text to a number adds
 "Reply STOP to opt out"; STOP blocks texting until START. Texts are part of each customer's **AI summary**, which
-refreshes itself after new texts.
+refreshes itself after new texts (at most once every 12 hours).
 
 - Env: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` (optional `TWILIO_MESSAGING_SERVICE_SID`, `APP_URL`).
 - In Twilio, "A message comes in" -> Webhook, HTTP POST -> `https://auto-one-dealer.vercel.app/api/sms/incoming`.

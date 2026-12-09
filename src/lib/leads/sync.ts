@@ -6,6 +6,7 @@
 import { bgDb, readyDb } from "@/lib/db";
 import { dataStartDate } from "@/lib/dealership";
 import { LEAD_QUERIES, mapLimit, readLead, type GmailClient } from "@/lib/gmail";
+import { repairCompanyNumbers } from "./repair";
 import { ensureCustomersBuilt, knownMessageIds, markIgnored, rebuildCustomers, saveLead } from "./store";
 
 export const HISTORY = "newer_than:365d";
@@ -101,6 +102,10 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
   }
 
   try {
+    // 0. One-time: people who were merged under a company's phone number (Autotrader's support line) get their own records.
+    await repairCompanyNumbers(sql, (id) => readLead(gmail, id), deadline - 8000)
+      .catch((e) => console.error("Company-number repair will retry:", e instanceof Error ? e.message : e));
+
     // 1. Anything new since the newest saved lead (two days of overlap catches late arrivals).
     const [{ newest }] = await sql`select max(received_at) as newest from leads`;
     if (newest) {

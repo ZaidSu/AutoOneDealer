@@ -162,13 +162,14 @@ function Draft({ reply, canSend, onDone }: { reply: AiReply; canSend: boolean; o
       <div className="border-b border-line bg-paper/60 p-5 lg:border-r lg:border-b-0">
         <p className="text-sm text-muted">
           {reply.kind === "reply" && <span className="mr-2 rounded-full bg-go-soft px-2 py-0.5 text-xs font-semibold text-go">Wrote back</span>}
-          {when(reply.leadReceivedAt)}{reply.kind === "reply" ? ", replying to your email" : reply.provider ? `, from ${reply.provider}` : ""}
+          {reply.kind === "followup" && <span className="mr-2 rounded-full bg-go-soft px-2 py-0.5 text-xs font-semibold text-go">Follow-up</span>}
+          {when(reply.leadReceivedAt)}{reply.kind === "reply" ? ", replying to your email" : reply.kind === "followup" ? ", no answer since our last message" : reply.provider ? `, from ${reply.provider}` : ""}
         </p>
         <h3 className="mt-1 text-lg font-semibold">{reply.customerName || "Name not provided"}</h3>
         <p className="text-sm text-muted">{reply.toEmail}</p>
         {reply.vehicle && <p className="mt-2 text-[15px]"><span className="text-muted">Asked about</span> {reply.vehicle}</p>}
-        <p className="mt-4 text-sm font-semibold text-muted">They wrote</p>
-        <p className="mt-1 whitespace-pre-line text-[15px]">{reply.customerMessage || <span className="text-muted">No message, just the inquiry.</span>}</p>
+        <p className="mt-4 text-sm font-semibold text-muted">{reply.kind === "followup" ? "The last thing they wrote" : "They wrote"}</p>
+        <p className="mt-1 whitespace-pre-line text-[15px]">{reply.customerMessage || <span className="text-muted">{reply.kind === "followup" ? "Nothing yet." : "No message, just the inquiry."}</span>}</p>
       </div>
       <div className="p-5">
         <p className="text-sm font-semibold text-muted">The AI&apos;s reply <span className="font-normal">(you can change anything)</span></p>

@@ -22,6 +22,8 @@ import { availabilityNote } from "@/lib/inventory";
 import { keywordFor } from "./keywords";
 import { cleanDays, cleanFollowupMessage, FOLLOWUP_WINDOW_DAYS, followupState, renderFollowupMessage, type FollowupState } from "./followup-rules";
 import { sendSms, tenDigits, toE164, twilioConfigured } from "./twilio";
+import { isTollFree } from "@/lib/parsers/contact";
+import { blockedMessage, blockingFailure, isNumberProblem, type FailedText } from "./block-rules";
 
 export type TextMessage = {
   id: number; customerKey: string | null; phone: string; direction: "in" | "out"; body: string;
@@ -121,6 +123,23 @@ export async function textCounts(since: Date): Promise<{ sent: number; waiting: 
 }
 
 // ---- sending ----
+/** Why this number must not be texted again (a text to it already failed, or it is a company line), or null.
+ *  A text FROM them, or one that was delivered, after the failure turns texting back on. */
+export async function textBlock(e164: string): Promise<{ error: string; message: string } | null> {
+  if (isTollFree(tenDigits(e164))) {
+    const error = "it's a toll-free company number, not a customer";
+    return { error, message: `AutoDash doesn't text this number: ${error}.` };
+  }
+  const sql = await readyDb();
+  if (!sql) return null;
+  const rows = await sql`select error, coalesce(sent_at, created_at) as at from sms_messages where phone = ${e164} and direction = 'out' and status = 'failed' order by id desc limit 20`;
+  if (!rows.length) return null;
+  const [good] = await sql`select max(coalesce(sent_at, created_at)) as at from sms_messages where phone = ${e164} and (direction = 'in' or status = 'delivered')`;
+  const failures: FailedText[] = rows.map((r) => ({ error: (r.error as string) ?? null, at: new Date(r.at as string).getTime() }));
+  const hit = blockingFailure(failures, good?.at ? new Date(good.at as string).getTime() : null);
+  return hit ? { error: hit.error ?? "not delivered", message: blockedMessage(hit.error) } : null;
+}
+
 function statusUrl(): string | undefined {
   const base = process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
   return base ? `${base.replace(/\/$/, "")}/api/sms/status` : undefined;
@@ -135,6 +154,8 @@ export async function sendText(opts: { customerKey: string | null; phone: string
   const e164 = toE164(opts.phone);
   if (!e164) return { ok: false, error: "This phone number can't get texts. It looks mistyped (US area codes never start with 0 or 1), so check it with the customer." };
   if (await isOptedOut(e164)) return { ok: false, error: "This customer replied STOP. They can't be texted unless they reply START." };
+  const blocked = await textBlock(e164);
+  if (blocked) return { ok: false, error: blocked.message };
   let body = opts.body.trim().slice(0, 1200);
   if (body.length < 2) return { ok: false, error: "Write a message first." };
   if (/\bfile:\/\/|\b[a-z]:\\(?:users|documents)/i.test(body)) return { ok: false, error: "That link points to a file on your own computer, so the customer can't open it. Paste a web link instead (for a Carfax, use the link from carfax.com)." };
@@ -160,8 +181,10 @@ export async function sendText(opts: { customerKey: string | null; phone: string
     return { ok: true, message: toMessage(done) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Couldn't send the text.";
-    // A failed draft goes back to waiting, so it can be fixed and sent again.
-    await sql`update sms_messages set status = ${opts.draftId ? "draft" : "failed"}, error = ${message} where id = ${row.id}`;
+    // If the number itself is the problem, it is marked failed and never tried again. If the problem is on our side (login,
+    // connection), a draft goes back to waiting so it can be sent once that's fixed.
+    const theirNumber = Boolean((error as { numberProblem?: boolean })?.numberProblem);
+    await sql`update sms_messages set status = ${opts.draftId && !theirNumber ? "draft" : "failed"}, error = ${theirNumber ? message : `Not sent (our side): ${message}`} where id = ${row.id}`;
     return { ok: false, error: message };
   }
 }
@@ -203,19 +226,42 @@ export async function updateStatus(sid: string, status: string, errorCode?: stri
   const mapped = status === "delivered" ? "delivered" : status === "failed" || status === "undelivered" ? "failed" : status === "sent" ? "sent" : null;
   if (!mapped) return;
   const { explainTwilioError } = await import("./twilio");
-  await sql`update sms_messages set status = ${mapped}, error = ${mapped === "failed" ? explainTwilioError(errorCode, `Not delivered (error ${errorCode ?? "unknown"})`) : null}
-    where twilio_sid = ${sid} and status <> 'delivered'`;
+  const error = mapped === "failed" ? explainTwilioError(errorCode, `Not delivered (error ${errorCode ?? "unknown"})`) : null;
+  const known = [21211, 21614, 30003, 30005, 30006].includes(Number(errorCode));
+  const full = error && known ? `${error.replace(/\.$/, "")} (error ${Number(errorCode)})` : error;
+  const [row] = await sql`update sms_messages m set status = ${mapped}, error = ${full}
+    from (select id, status as was from sms_messages where twilio_sid = ${sid} for update) old
+    where m.id = old.id and old.was <> 'delivered' returning m.customer_key, m.phone, old.was`;
+  // The first time a number fails, say so on the customer's page: the AI won't try it again.
+  if (row && mapped === "failed" && row.was !== "failed" && isNumberProblem(full)) {
+    await sql`update sms_messages set status = 'discarded' where phone = ${row.phone} and status = 'draft' and ai`;
+    if (row.customer_key) {
+      const note = `Text didn't arrive (${(full ?? "").replace(/\.$/, "")}). AutoDash stopped texting this number: call or email instead.`;
+      await logActivity(row.customer_key as string, "note", note, null).catch(() => undefined);
+      await (await import("@/lib/pipeline/store")).autoNote(row.customer_key as string, "note", note, "AutoDash");
+    }
+  }
 }
 
 // ---- AI replies ----
 /** Has the AI write a reply to the latest text from this customer. Sends it if automatic texting is on (during AI
  *  hours), otherwise leaves it as a draft for someone to check. Returns what happened. */
 export async function aiReplyToText(customerKey: string | null, phone: string, { force = false } = {}): Promise<"drafted" | "sent" | "skipped"> {
+  const result = await replyToText(customerKey, phone, { force });
+  // Remember that these texts were looked at, so the timer's catch-up doesn't look again.
+  const sql = await readyDb();
+  const e164 = toE164(phone);
+  if (sql && e164) await sql`update sms_messages set ai_checked = true where phone = ${e164} and direction = 'in' and not ai_checked`.catch(() => undefined);
+  return result;
+}
+
+async function replyToText(customerKey: string | null, phone: string, { force }: { force: boolean }): Promise<"drafted" | "sent" | "skipped"> {
   const sql = await readyDb();
   const e164 = toE164(phone);
   if (!sql || !e164 || !aiConfigured()) return "skipped";
   if (!force && !(await channelOn("text"))) return "skipped"; // AI texts switched off: staff handle texts by hand
   if (await isOptedOut(e164)) return "skipped";
+  if (await textBlock(e164)) return "skipped";
   if (!force && customerKey) {
     const [paused] = await sql`select 1 from customers where key = ${customerKey} and ai_paused`;
     if (paused) return "skipped"; // the AI is switched off for this customer
@@ -277,7 +323,9 @@ Write the dealership's next text.`;
   // One waiting draft per conversation: a newer customer text replaces the older draft.
   await sql`update sms_messages set status = 'discarded' where phone = ${e164} and status = 'draft'`;
   const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai) values (${customerKey}, ${e164}, 'out', ${reply}, 'draft', true) returning id`;
-  const risk = riskyPromise(reply, last.direction === "in" ? last.body : "") ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
+  // Everything they wrote since our last text (they often send two or three in a row).
+  const asked = thread.slice(thread.map((m) => m.direction).lastIndexOf("out") + 1).map((m) => m.body).join("\n");
+  const risk = riskyPromise(reply, asked) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
   if (risk) {
     trace("sms", `AI reply held for the team (${risk})`);
     await sql`update sms_messages set error = ${`held: ${risk}`} where id = ${Number(draft.id)}`.catch(() => undefined);
@@ -298,6 +346,41 @@ Write the dealership's next text.`;
     return sent.ok ? "sent" : "drafted";
   }
   return "drafted";
+}
+
+// ---- texts that arrived while the AI was off ----
+/** Customers who texted outside AI hours (or when the AI hit a problem) still get their answer once it is working again. */
+export async function catchUpTexts({ max = 3 } = {}): Promise<{ answered: number; waiting: string | null }> {
+  if (!twilioConfigured() || !aiConfigured()) return { answered: 0, waiting: "Texting or the AI isn't set up." };
+  if (!(await channelOn("text"))) return { answered: 0, waiting: "AI texts are switched off." };
+  if (!(await aiHoursOpen())) return { answered: 0, waiting: "Outside AI hours." };
+  if (quietHoursNow(new Date(), dealership.timeZone)) return { answered: 0, waiting: "Quiet hours." };
+  const sql = await readyDb();
+  if (!sql) return { answered: 0, waiting: "The database isn't connected." };
+  // Only the newest text in a conversation, a few minutes old (the live reply gets to go first), with nothing after it.
+  const rows = await sql`
+    select m.id, m.customer_key, m.phone, m.body from sms_messages m
+    where m.direction = 'in' and not m.ai_checked and m.created_at > now() - interval '40 hours' and m.created_at < now() - interval '3 minutes'
+      and not exists (select 1 from sms_messages x where x.phone = m.phone and x.id > m.id)
+      and not exists (select 1 from activities a where a.customer_key = m.customer_key and a.kind = 'call' and a.staff is not null and a.created_at > m.created_at)
+    order by m.id asc limit ${max}`;
+  let answered = 0;
+  for (const row of rows) {
+    const body = String(row.body ?? "");
+    const automated = /carfax/i.test(body) && /\blead\b|new customer|shopper/i.test(body);
+    if (automated || keywordFor(body, false)) {
+      await sql`update sms_messages set ai_checked = true where id = ${row.id}`;
+      continue;
+    }
+    try {
+      const result = await aiReplyToText((row.customer_key as string) ?? null, row.phone as string);
+      if (result !== "skipped") answered++;
+    } catch (error) {
+      // One conversation that fails mustn't block the others; it is tried again on the next run.
+      console.error("[autodash:sms] couldn't catch up on a text:", error instanceof Error ? error.message : error);
+    }
+  }
+  return { answered, waiting: null };
 }
 
 // ---- first text to a new lead ----
@@ -339,6 +422,14 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
     // Someone we've already texted (or who texted us) is in a conversation, so no cold first text.
     const [talked] = await sql`select 1 from sms_messages where phone = ${e164} and status not in ('discarded', 'failed') limit 1`;
     if (paused || talked) { await done(); out.skipped++; continue; }
+    // One failed text is enough: a number that couldn't be reached is never tried again.
+    const blocked = await textBlock(e164);
+    if (blocked) {
+      await done();
+      out.skipped++;
+      if (key) await logActivity(key, "note", `No text to this new lead: ${blocked.message}`, null).catch(() => undefined);
+      continue;
+    }
     const firstName = String(lead.name ?? "").trim().split(/\s+/)[0] || null;
     const system = `You write the first text to someone who just sent ${dealership.name}, a used car dealership in the Dallas area, an inquiry about a car. Write like a friendly salesperson texting:
 - 1 to 2 short sentences, under 240 characters. No markdown, no lists, no emojis. Use their first name if you have it and name the car they asked about if you have it.
@@ -423,6 +514,11 @@ export async function sendPurchaseFollowups({ max = 3 } = {}): Promise<{ drafted
     };
     if (!e164 || (await isOptedOut(e164))) {
       await claim(e164 ? "Purchase follow-up skipped: they replied STOP" : "Purchase follow-up skipped: no valid phone number");
+      out.skipped++;
+      continue;
+    }
+    if (await textBlock(e164)) {
+      await claim("Purchase follow-up skipped: an earlier text to this number failed");
       out.skipped++;
       continue;
     }

@@ -94,6 +94,23 @@ async function upsertCustomers(sql: Sql, aggs: CustomerAgg[]) {
   }
 }
 
+/** Adds one lead to its person's customer row (found by phone, then email). Returns that customer's key, or null when the
+ *  lead has no way to reach anyone. Run inside a transaction. */
+export async function addToCustomer(tx: Sql, lead: Lead): Promise<string | null> {
+  const email = lead.email?.toLowerCase() ?? null;
+  const phoneKey = lead.phone ? `p-${lead.phone}` : null;
+  if (!phoneKey && !email) return null;
+  const found = await tx`select * from customers
+    where ${phoneKey ? tx`key = ${phoneKey} or phone = ${lead.phone}` : tx`false`} ${email ? tx`or email = ${email}` : tx``}
+    for update`;
+  const existing =
+    found.find((r) => r.key === phoneKey) ?? found.find((r) => lead.phone && r.phone === lead.phone) ??
+    found.find((r) => email && r.email === email) ?? null;
+  const key = (existing?.key as string | undefined) ?? customerKey(lead)!;
+  await upsertCustomers(tx, [mergeLead(existing ? rowToAgg(existing) : null, lead, key)]);
+  return key;
+}
+
 /**
  * Saves a lead and updates that person's customer row in the same step.
  * The same person is recognized by phone first, then email. Returns true if the lead was new.
@@ -110,18 +127,8 @@ export async function saveLead(lead: Lead, client?: Sql): Promise<boolean> {
         ${lead.comments}, ${lead.applicationId}, ${lead.loanAmount}, ${lead.downPayment}, ${lead.viewUrl}, ${customerKey(lead)})
       on conflict (message_id) do nothing returning message_id`;
     if (inserted.length === 0) return false;
-    const email = lead.email?.toLowerCase() ?? null;
-    const phoneKey = lead.phone ? `p-${lead.phone}` : null;
-    if (!phoneKey && !email) return true;
-    const found = await tx`select * from customers
-      where ${phoneKey ? tx`key = ${phoneKey} or phone = ${lead.phone}` : tx`false`} ${email ? tx`or email = ${email}` : tx``}
-      for update`;
-    const existing =
-      found.find((r) => r.key === phoneKey) ?? found.find((r) => lead.phone && r.phone === lead.phone) ??
-      found.find((r) => email && r.email === email) ?? null;
-    const key = (existing?.key as string | undefined) ?? customerKey(lead)!;
-    await upsertCustomers(tx as unknown as Sql, [mergeLead(existing ? rowToAgg(existing) : null, lead, key)]);
-    if (key !== customerKey(lead)) await tx`update leads set customer_key = ${key} where message_id = ${lead.messageId}`;
+    const key = await addToCustomer(tx as unknown as Sql, lead);
+    if (key && key !== customerKey(lead)) await tx`update leads set customer_key = ${key} where message_id = ${lead.messageId}`;
     return true;
   });
   return saved as boolean;

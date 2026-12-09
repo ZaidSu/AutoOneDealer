@@ -32,7 +32,11 @@ export async function sendSms(to: string, body: string, statusCallback?: string)
     body: new URLSearchParams(form).toString(),
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(explainTwilioError(data?.code, data?.message ?? `Twilio error ${response.status}`));
+  if (!response.ok) {
+    // Only these mean "this number can't be texted"; anything else is on our side and shouldn't block the customer.
+    throw Object.assign(new Error(explainTwilioError(data?.code, data?.message ?? `Twilio error ${response.status}`)),
+      { numberProblem: [21211, 21408, 21610, 21612, 21614].includes(Number(data?.code)) });
+  }
   return { sid: data.sid, status: data.status };
 }
 
@@ -41,6 +45,9 @@ export function explainTwilioError(code: number | string | undefined, fallback: 
   switch (Number(code)) {
     case 21610: return "This customer replied STOP, so they can't be texted until they reply START.";
     case 21211: case 21614: return "That phone number can't receive texts.";
+    case 30003: return "Their phone couldn't be reached (off, disconnected or out of service).";
+    case 30005: return "That phone number doesn't exist or is no longer in service.";
+    case 30006: return "That number can't receive texts (usually a landline or a company line).";
     case 30034: case 30007: return "Carriers blocked the text. Usually this means the A2P 10DLC registration isn't approved yet.";
     case 20003: return "Twilio rejected the login. Check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN in Vercel.";
     case 21606: case 21659: return "The 'from' number isn't a Twilio texting number on this account. Check TWILIO_PHONE_NUMBER.";

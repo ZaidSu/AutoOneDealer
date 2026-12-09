@@ -1,29 +1,19 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import AiScheduleForm from "@/components/ai/AiScheduleForm";
-import AlertSettings from "@/components/ai/AlertSettings";
-import DigestSettings from "@/components/ai/DigestSettings";
+import CheckInSettings from "@/components/ai/CheckInSettings";
 import PurchaseFollowupSettings from "@/components/ai/PurchaseFollowupSettings";
 import DbNotice from "@/components/ui/DbNotice";
 import PageHeader from "@/components/ui/PageHeader";
 import { can } from "@/lib/auth/access";
-import { canSendFrom } from "@/lib/auth/google";
 import { requirePageStaff } from "@/lib/auth/guard";
-import { getAlertSettings } from "@/lib/ai/alerts";
-import { getDigestSettings, getDigestStatus } from "@/lib/ai/digest";
+import { getCheckInSettings } from "@/lib/ai/checkins";
 import { describeSchedule, getAiSchedule } from "@/lib/ai/schedule";
-import { getGmailConnection } from "@/lib/gmail/connection";
 import { dbState, fresh } from "@/lib/db";
-import { getAutoText, getPurchaseFollowup, listPurchases } from "@/lib/sms";
+import { getAutoText, getPurchaseFollowup } from "@/lib/sms";
 import { twilioConfigured } from "@/lib/sms/twilio";
 
 export const metadata: Metadata = { title: "Automations" };
 export const dynamic = "force-dynamic";
-
-const day = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
-const LABEL: Record<string, string> = {
-  scheduled: "Scheduled", due: "Due now", sent: "Text written", off: "Off for this customer", no_phone: "Needs a phone number", too_late: "Skipped (too long ago)", not_purchased: "",
-};
 
 export default async function AutomationsPage() {
   const staff = await requirePageStaff();
@@ -31,8 +21,7 @@ export default async function AutomationsPage() {
   const state = await dbState();
   if (state !== "ready") return <>{header}<DbNotice state={state} what="Automations" /></>;
   const settings = await fresh("Automations", () => getPurchaseFollowup());
-  const [purchases, autoText, schedule, digest, connection, digestStatus, alerts] = await Promise.all([listPurchases(settings.days), getAutoText(), getAiSchedule(), getDigestSettings(), getGmailConnection(), getDigestStatus(), getAlertSettings()]);
-  const statusText = digestStatus ? `${digestStatus.sent ? "sent" : "not sent"} (${digestStatus.reason}), ${new Date(digestStatus.at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "the timer hasn't checked yet. If this stays empty, the timer (cron-job.org) isn't calling AutoDash.";
+  const [autoText, schedule, checkIns] = await Promise.all([getAutoText(), getAiSchedule(), getCheckInSettings()]);
   const canChange = can.editAiSettings(staff.role);
 
   return (
@@ -47,19 +36,14 @@ export default async function AutomationsPage() {
         <div className="mt-4 border-t border-line pt-4"><AiScheduleForm initial={schedule} canChange={canChange} /></div>
       </section>
 
-      <section aria-labelledby="digest" className="panel mt-8 p-5">
-        <h2 id="digest" className="text-lg font-semibold">Update emails to the dealership inbox</h2>
+      <section aria-labelledby="checkins" className="panel mt-8 p-5">
+        <h2 id="checkins" className="text-lg font-semibold">Follow up when a customer goes quiet</h2>
         <p className="mt-1 text-sm text-muted">
-          While the AI is working, AutoDash emails a short update (default every 1 hour 30 minutes): who needs to be contacted, what they asked about, what the AI already emailed, and what&apos;s waiting for approval.
-          Nothing is sent when nothing happened.
+          If someone doesn&apos;t answer, the AI checks back <b>twice</b>, by text or email, then leaves them alone for good.
+          It stays out if your team already wrote or called, or if they asked for a person, booked a visit, bought, said no or replied STOP.
+          Follow-ups only go out when the AI is working, between 8 AM and 9 PM. If automatic sending is off, they wait for someone to click Send.
         </p>
-        <div className="mt-4 border-t border-line pt-4"><DigestSettings initial={digest} mailbox={connection?.mailbox ?? ""} canChange={canChange} canSend={canSendFrom(connection)} status={statusText} /></div>
-      </section>
-
-      <section aria-labelledby="alerts" className="panel mt-8 p-5">
-        <h2 id="alerts" className="text-lg font-semibold">More alerts to the dealership inbox</h2>
-        <p className="mt-1 text-sm text-muted">Short emails for things that need a person. Each one can be turned off or changed.</p>
-        <div className="mt-4 border-t border-line pt-4"><AlertSettings initial={alerts} mailbox={connection?.mailbox ?? ""} canChange={canChange} /></div>
+        <div className="mt-4 border-t border-line pt-4"><CheckInSettings initial={checkIns} canChange={canChange} /></div>
       </section>
 
       <section aria-labelledby="pf" className="panel mt-8 p-5">
@@ -74,24 +58,6 @@ export default async function AutomationsPage() {
         </div>
       </section>
 
-      <section aria-labelledby="recent" className="mt-8">
-        <h2 id="recent" className="mb-3 text-lg font-semibold">Recent purchases</h2>
-        {purchases.length === 0 ? <p className="panel p-5 text-muted">No purchases yet. Mark a customer Purchased, or use Add customer on the Customers page.</p> : (
-          <ul className="panel divide-y divide-line">
-            {purchases.map((p) => (
-              <li key={p.key}>
-                <Link href={`/customers/${encodeURIComponent(p.key)}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-paper/60">
-                  <span className="min-w-0 flex-1">
-                    <span className="font-semibold">{p.name || p.phone || "Customer"}</span>
-                    <span className="text-muted">{p.vehicle ? ` · ${p.vehicle}` : ""} · bought {day(p.purchasedAt)}</span>
-                  </span>
-                  <span className="text-sm text-muted">{LABEL[p.state]}{p.state === "scheduled" && p.dueOn ? ` for ${day(p.dueOn)}` : ""}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

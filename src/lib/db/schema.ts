@@ -286,6 +286,18 @@ update pipeline_events set from_stage = 'follow_up' where from_stage = 'interest
 update pipeline set stage = 'follow_up' where stage = 'new';
 update pipeline_events set to_stage = 'follow_up' where to_stage = 'new';
 update pipeline_events set from_stage = 'follow_up' where from_stage = 'new';
+-- v36: the AI's follow-ups with a customer who went quiet (at most two ever; n = 0 means "leave them alone"),
+-- and which incoming texts the AI has already looked at (so texts that arrive outside AI hours still get answered)
+create table if not exists ai_followups (
+  customer_key text not null,
+  n integer not null,
+  channel text,
+  note text,
+  at timestamptz not null default now(),
+  primary key (customer_key, n)
+);
+alter table ai_followups enable row level security;
+alter table sms_messages add column if not exists ai_checked boolean not null default false;
 -- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
 create table if not exists deals (
   id bigserial primary key,

@@ -4,7 +4,7 @@
 import { askClaude, aiConfigured } from "@/lib/ai/claude";
 import { CONVERSATION_RULES, DEPOSIT_RULES, isNoReply, riskyPromise } from "@/lib/ai/status-rules";
 import { guardReply, OUTPUT_RULE } from "@/lib/ai/reply-guard";
-import { dealershipFacts, getAutoSend, sendReply } from "@/lib/ai/replies";
+import { dealershipFacts, getAutoSend, NOT_A_CUSTOMER, sendReply } from "@/lib/ai/replies";
 import { getAiTraining, getDealershipInfo } from "@/lib/ai/settings";
 import { canSendFrom } from "@/lib/auth/google";
 import { logActivity } from "@/lib/crm/queries";
@@ -40,8 +40,16 @@ export async function checkCustomerReplies(gmail: GmailClient): Promise<number> 
     const m = await gmail.full(id);
     const from = emailOf(m.from);
     // Only people who are already customers. Lead notifications, newsletters and everything else are ignored.
-    const [customer] = from && from !== gmail.mailbox.toLowerCase()
+    // A customer record keeps one email address, so someone writing from a second address (it came on another lead, or we
+    // emailed it) is found through their leads and our sent emails too.
+    let [customer] = from && from !== gmail.mailbox.toLowerCase()
       ? await sql`select key from customers where lower(email) = ${from} order by last_seen desc nulls last limit 1` : [];
+    if (!customer && from && from !== gmail.mailbox.toLowerCase() && !NOT_A_CUSTOMER.test(from)) {
+      [customer] = await sql`select c.key from customers c where c.key in (
+          select customer_key from leads where lower(email) = ${from} and not ignored
+          union select customer_key from ai_replies where lower(to_email) = ${from} and status = 'sent')
+        order by c.last_seen desc nulls last limit 1`;
+    }
     if (customer) {
       const body = parseOfferUp({ from: m.from, subject: m.subject, text: m.text, html: m.html })?.message ?? newPartOnly(m.text || m.snippet);
       const inserted = await sql`insert into customer_replies (gmail_id, thread_id, customer_key, from_email, from_name, subject, body, message_id, references_header, received_at)
@@ -84,6 +92,7 @@ export async function draftFollowups({ max = 3, force = false } = {}): Promise<{
   const out = { ...none };
 
   for (const reply of pending) {
+   try {
     const base = {
       lead_id: `reply:${reply.gmail_id}`, kind: "reply", customer_key: reply.customer_key, customer_name: reply.from_name, to_email: reply.from_email,
       provider: "Email reply", customer_message: reply.body, lead_received_at: reply.received_at, thread_id: reply.thread_id,
@@ -148,7 +157,13 @@ ${reply.body}`;
     const guarded = guardReply(await askClaude({ system, prompt, maxTokens: 600 }), { dealerName: offerUp ? dealership.name : undefined });
     const raw = guarded.text.slice(0, 4000);
     const body = offerUp ? textify(raw) : raw;
-    if (guarded.noReply || isNoReply(raw) || body.length < (offerUp ? 3 : 20)) { out.skipped++; continue; } // nothing left to say
+    if (guarded.noReply || isNoReply(raw) || body.length < (offerUp ? 3 : 20)) {
+      // Written down, or the same email would be sent to the AI again every 5 minutes (and cost money each time).
+      const why = guarded.noReply || isNoReply(raw) ? "Nothing left to say." : "The AI couldn't write a usable answer. Please reply yourself.";
+      await sql`insert into ai_replies ${sql({ ...base, subject: "", body: "", status: "skipped", error: why })} on conflict (lead_id) do nothing`;
+      out.skipped++;
+      continue;
+    }
     const [cust] = await sql`select name, phone, email, last_vehicle from customers where key = ${reply.customer_key}`.catch(() => [] as Record<string, unknown>[]);
     await actOnConversation({
       customerKey: reply.customer_key ?? null, name: (cust?.name as string) ?? reply.from_name ?? null, phone: (cust?.phone as string) ?? null, email: reply.from_email, vehicle: (cust?.last_vehicle as string) ?? null, channel: "email",
@@ -164,6 +179,10 @@ ${reply.body}`;
       const sent = await sendReply(Number(row.id), { subject, body }, "AI (automatic)");
       if (sent.ok) out.sent++;
     }
+   } catch (error) {
+     // Not written down, so it is tried again next time; the replies after it still get answered now.
+     console.error("[autodash:ai] couldn't answer an email:", error instanceof Error ? error.message : error);
+   }
   }
   return out;
 }

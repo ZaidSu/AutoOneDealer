@@ -54,6 +54,8 @@ export function cleanShippingRate(v: unknown): number {
 }
 export const shippingRule = (rate?: number) => `- SHIPPING: we ship cars. When a customer asks what shipping would cost, estimate the road miles from our lot to their city or zip, multiply by $${cleanShippingRate(rate).toFixed(2)} per mile, round to the nearest $25, and say it will be "around $X" and that it could be a bit more or a bit less, with the team confirming the exact price. Use ONLY this rate, even if other text in this prompt mentions a different per-mile price. A city and state (or a zip) is enough: never ask for a street address and never tell them not to share one. Don't promise a delivery date.`;
 
+const CREDIT_TALK = /\b(?:credit|financ\w*|loans?|down ?payment|money down|\$?[\d,.]+k? down|put(?:ting)? down|monthly|a month|per month|payments?|approv\w*|qualif\w*|bankrupt\w*|repo(?:s|ssessions?)?|itin|ssn|score|co-?sign\w*|income|enganche|cr[eé]dito|mensualidad|pagos?)\b|\b(?:i|we) (?:only )?(?:have|got) (?:about |around |like )?\$?\d{3}/i;
+
 /** A last check on what the AI wrote: if it promised something only a person can promise, it is NOT sent on its own;
  *  it waits as a draft for the team. `customerText` is what the customer wrote (some answers are only risky as a reply to it).
  *  Returns why, or null when the reply is fine. */
@@ -63,7 +65,10 @@ export function riskyPromise(text: string, customerText = ""): string | null {
   const negated = /\b(?:can['’]?t|cannot|don['’]?t|won['’]?t|unable|not able|not sure)\b/i.test(t);
   if (/\b(i|we)(?:'ll| will| can| could)\s+(?:go ahead and\s+)?(?:hold|save|reserve|keep|set aside|put aside)\b|\b(?:consider it|it'?s|it is)\s+(?:held|reserved|saved)\b|\b(?:hold|keep|save)\s+(?:it|that|this|the car|the [\w-]+)\s+for you\b/i.test(t) && !/\bdeposit\b/i.test(t)) return "promised to hold a car";
   if (/(?<!\bif |whether )\byou(?:'re| are| will be| will get| should be)\s+(?:pre-?)?approved\b|\bguarantee(?:d)?\b/i.test(t)) return "promised an approval or a guarantee";
-  if (/\bwork(?:s|ing)? with (?:all|any|every) (?:types?|kinds?|sorts?) of credit\b|\b(?:all|any) (?:types?|kinds?) of credit situations\b|\bwe can work with that\b|\b(?:see )?what we can make work\b|\b(?:bad|no|any) credit (?:is )?(?:ok|okay|fine|no problem)\b/i.test(t)) return "suggested the customer will qualify for financing";
+  // "We can work with that" is only a financing promise when money or credit is what's being talked about: said about a
+  // budget, a color or a visit day ("Friday works, we can work with that") it is just friendly, and holding it lost replies.
+  const aboutCredit = CREDIT_TALK.test(`${asked}\n${t}`);
+  if ((aboutCredit && /\bwe can work with that\b/i.test(t)) || /\bwork(?:s|ing)? with (?:all|any|every) (?:types?|kinds?|sorts?) of credit\b|\b(?:all|any) (?:types?|kinds?) of credit situations\b|\b(?:see )?what we can make work\b|\b(?:bad|no|any) credit (?:is )?(?:ok|okay|fine|no problem)\b/i.test(t)) return "suggested the customer will qualify for financing";
   if (/\b(?:team|we|they|someone|mario|a rep|the rep)(?:['’]s| is| are)\s+(?:already\s+)?(?:reviewing|looking (?:at|over|into)|processing|working on|running|pulling)\b/i.test(t)
     || /\b(?:your|the) (?:credit )?app(?:lication)?\b[^.?!]{0,60}\b(?:approved|denied|reviewed|reviewing|being (?:reviewed|processed)|went through|status|update)\b|\bupdate on your (?:credit )?app(?:lication)?\b/i.test(t)) return "said what is happening with an application or a task, which it can't see";
   if (/\b(?:call|text|email|reach out|get back|send|follow up|have)\b[^.?!]{0,70}\b(?:at \d{1,2}(?::\d\d)?\s?(?:a\.?m\.?|p\.?m\.?)|within (?:the hour|\d+ (?:minutes|hours)))/i.test(t) && /\b(?:will|['’]ll|going to)\b/i.test(t)) return "promised the team will do something at a set time";

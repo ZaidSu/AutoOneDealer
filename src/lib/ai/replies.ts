@@ -26,8 +26,8 @@ export type AiReply = {
   id: number; leadId: string; customerKey: string | null; customerName: string | null; toEmail: string; vehicle: string | null;
   provider: string | null; customerMessage: string; subject: string; body: string; status: ReplyStatus; error: string | null;
   leadReceivedAt: number | null; createdAt: number; sentAt: number | null; sentBy: string | null;
-  /** "lead": first reply to a new lead. "reply": answering a customer who wrote back. */
-  kind: "lead" | "reply";
+  /** "lead": first reply to a new lead. "reply": answering a customer who wrote back. "followup": checking back after silence. */
+  kind: "lead" | "reply" | "followup";
 };
 
 const toReply = (r: Record<string, unknown>): AiReply => ({
@@ -38,11 +38,11 @@ const toReply = (r: Record<string, unknown>): AiReply => ({
   leadReceivedAt: r.lead_received_at ? new Date(r.lead_received_at as string).getTime() : null,
   createdAt: new Date(r.created_at as string).getTime(), sentAt: r.sent_at ? new Date(r.sent_at as string).getTime() : null,
   sentBy: (r.sent_by as string) ?? null,
-  kind: (r.kind as "lead" | "reply") ?? "lead",
+  kind: (r.kind as "lead" | "reply" | "followup") ?? "lead",
 });
 
 // Addresses that can't be a customer: listing sites' no-reply senders and our own mailbox.
-const NOT_A_CUSTOMER = /^(no-?reply|do-?not-?reply|notifications?|leads?|alerts?|mailer-daemon)(\+[^@]*)?@|@(cars\.com|cargurus\.com|carsforsale\.com|edmunds\.com|autotrader\.com|carzing\.com|facebookmail\.com|truecar\.com|offerup\.com)$/i;
+export const NOT_A_CUSTOMER = /^(no-?reply|do-?not-?reply|notifications?|leads?|alerts?|mailer-daemon)(\+[^@]*)?@|@(cars\.com|cargurus\.com|carsforsale\.com|edmunds\.com|autotrader\.com|carzing\.com|facebookmail\.com|truecar\.com|offerup\.com)$/i;
 
 /** Automatic sending: off means the AI only writes drafts and a person clicks Send. Off unless someone turns it on. */
 export async function getAutoSend(): Promise<boolean> {
@@ -85,6 +85,7 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
   let drafted = 0;
   let sent = 0;
   let skipped = 0;
+  let failure: unknown = null;
   for (const lead of leads) {
     const email = String(lead.email).trim().toLowerCase();
     const base = {
@@ -124,11 +125,12 @@ export async function draftNewReplies({ max = 4, force = false } = {}): Promise<
         else console.error("[autodash:ai] automatic send failed, left as a draft:", result.error);
       }
     } catch (error) {
-      // Not saved, so it's tried again on the next check.
+      // Not saved, so it's tried again on the next check; the other leads still get theirs now.
       console.error("[autodash:ai] couldn't write a reply:", error instanceof Error ? error.message : error);
-      throw error;
+      failure = error;
     }
   }
+  if (failure && drafted === 0) throw failure; // nothing worked: show why
   trace("ai", `drafted ${drafted}, sent ${sent}, skipped ${skipped}`);
   return { drafted, sent, skipped, waiting: null };
 }
@@ -226,7 +228,7 @@ export async function sendReply(id: number, edits: { subject: string; body: stri
     return { ok: false, error: result.status === "error" ? result.message : "Gmail isn't connected." };
   }
   await sql`update ai_replies set status = 'sent', sent_at = now(), sent_by = ${staffName}, gmail_id = ${result.data}, error = null where id = ${id}`;
-  if (row.customer_key) await logActivity(row.customer_key, "email", `${row.kind === "reply" ? "AI answered their email" : "AI email sent"}: ${subject}`, staffName).catch(() => undefined);
+  if (row.customer_key) await logActivity(row.customer_key, "email", `${row.kind === "reply" ? "AI answered their email" : row.kind === "followup" ? "AI follow-up email sent" : "AI email sent"}: ${subject}`, staffName).catch(() => undefined);
   if (row.customer_key) {
     const { autoNote } = await import("@/lib/pipeline/store");
     const auto = /^AI\b/.test(staffName);

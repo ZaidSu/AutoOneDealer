@@ -74,8 +74,9 @@ Reply with only JSON: {"summary": "3 to 6 short sentences: who they are, what th
   return { summary, nextStep, sources, updatedAt: Date.now() };
 }
 
-/** Rewrites the summary in the background after new texts or AI emails, at most every few minutes per customer. */
-export async function refreshSummarySoon(key: string | null, minAgeMs = 5 * 60_000) {
+/** Rewrites the summary in the background after new texts, at most once every 12 hours per customer (each rewrite costs AI
+ *  money, and the AI already reads the live conversation). "Update summary" on the customer's page rewrites it any time. */
+export async function refreshSummarySoon(key: string | null, minAgeMs = 12 * 3600_000) {
   if (!key || !aiConfigured()) return;
   try {
     const current = await getSummary(key);

@@ -1,7 +1,8 @@
 // Turns any lead-notification email into one consistent lead record.
 // Rules from the dealership: subject containing "Loan App" = credit application; subject containing "Lead" = lead.
 // No project imports (unit tested directly).
-import { containsAdf, parseAdf } from "./adf.ts";
+import { containsAdf, niceName, parseAdf } from "./adf.ts";
+import { isCoxSender, isLeadReminder, parseAutotrader } from "./autotrader.ts";
 import { parseFinanceApplication, parseWebsiteLead } from "./carsforsale.ts";
 import { isCarZing, parseCarZing } from "./carzing.ts";
 import { findEmail, findPhone, readContact } from "./contact.ts";
@@ -132,6 +133,8 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   if (offer) {
     return { ...empty("inquiry", "OfferUp", "OfferUp message"), name: offer.name, email: offer.replyAddress, vehicle: offer.vehicle || null, comments: offer.message };
   }
+  // A "lead reminder" repeats a lead that already arrived, so it isn't a second lead.
+  if (isLeadReminder(email.from, email.subject)) return null;
   // Carfax sends its leads from its own addresses, and the subject doesn't always say "lead".
   const fromCarfax = /carfax/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject) && !/receipt|invoice|newsletter|webinar|unsubscribe/i.test(email.subject);
   // Edmunds CarCode: a shopper started a text chat from the website ("Respond to a New Shopper from Edmunds CarCode").
@@ -195,13 +198,22 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
     };
   }
 
+  // 3b. Autotrader / Kelley Blue Book / Car and Driver.
+  if (isCoxSender(email.from)) {
+    const at = parseAutotrader(email);
+    if (at) return { ...lead, ...at, vehicle: at.vehicle ?? vehicleFromSubject(email.subject.replace(/\s*-\s*Owner\s+\d+\s*$/i, "")) };
+  }
+
   // 4. Labeled text layouts (Cars.com and similar). Use whichever version of the body has more detail.
   const textLines = email.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const htmlLines = email.html ? htmlToLines(email.html) : [];
   const lines = htmlLines.length > textLines.length * 1.5 && !textLines.some((l) => /^From\s*:?$/i.test(l)) ? htmlLines : textLines;
-  const all = lines.join("\n");
+  // The dealership's own block (and anything after it) never holds the shopper's details.
+  const dealerAt = lines.findIndex((l) => /^dealer(?:ship information)?\s*:?$/i.test(l));
+  const all = (dealerAt > 0 ? lines.slice(0, dealerAt) : lines).join("\n");
 
   const fromBlock = readContact(section(lines, "From").slice(0, 5));
+  const shopper = /cars\.com/i.test(email.from) ? carsComShopper(lines) : null;
   const first = labeled(lines, ["First Name"]);
   const last = labeled(lines, ["Last Name"]);
   const year = labeled(lines, ["Year"]);
@@ -211,15 +223,29 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
 
   return {
     ...lead,
-    name: fromBlock.name ?? labeled(lines, ["Name", "Full Name", "Customer Name", "Customer"]) ?? ([first, last].filter(Boolean).join(" ") || null),
-    phone: fromBlock.phone ?? findPhone(labeled(lines, ["Phone", "Phone Number", "Mobile", "Cell"]) ?? "") ?? findPhone(all),
-    email: fromBlock.email ?? findEmail(labeled(lines, ["Email", "E-mail", "Email Address"]) ?? "", ignore) ?? findEmail(all, ignore),
+    name: fromBlock.name ?? shopper?.name ?? labeled(lines, ["Name", "Full Name", "Customer Name", "Customer"]) ?? ([first, last].filter(Boolean).join(" ") || null),
+    phone: fromBlock.phone ?? shopper?.phone ?? findPhone(labeled(lines, ["Phone", "Phone Number", "Mobile", "Cell"]) ?? "") ?? findPhone(all),
+    email: fromBlock.email ?? shopper?.email ?? findEmail(labeled(lines, ["Email", "E-mail", "Email Address"]) ?? "", ignore) ?? findEmail(all, ignore),
     location: fromBlock.location,
     vehicle: [year, make, model].filter(Boolean).join(" ") || vehicleFromSubject(email.subject),
     vin: labeled(lines, ["VIN"]),
     stock: labeled(lines, ["Stock Number", "Stock #", "Stock"]),
     comments: commentLines.length ? commentLines.join("\n").slice(0, 1500) : labeled(lines, ["Comments", "Message", "Question"]),
   };
+}
+
+/** Cars.com's "You have a new lead from Cars.com" layout: the shopper's name, email and phone sit on their own lines under it. */
+function carsComShopper(lines: string[]) {
+  const start = lines.findIndex((l) => /new lead from cars\.com/i.test(l));
+  if (start === -1) return null;
+  const block: string[] = [];
+  for (const line of lines.slice(start + 1, start + 7)) {
+    if (/^see this shopper|^-{2,}|^vehicle details|^https?:|:$/i.test(line)) break;
+    block.push(line);
+  }
+  if (!block.some((l) => l.includes("@") || /\d{3}\D?\d{4}/.test(l))) return null;
+  const contact = readContact(block);
+  return { ...contact, name: niceName(contact.name) };
 }
 
 const money = (v: string | null) => (v && /\$?\s*[\d,]+(\.\d+)?/.test(v) ? Number(v.replace(/[^\d.]/g, "")) : null);
