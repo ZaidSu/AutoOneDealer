@@ -1,5 +1,6 @@
 // Everything the Dashboard shows, as JSON: today's appointments and what came in since last night.
 // The page shows the browser's saved copy first, then this.
+import { waitingPeople } from "@/lib/ai/waiting";
 import { NextResponse, type NextRequest } from "next/server";
 import { STAFF_COOKIE, validateStaff } from "@/lib/auth/session";
 import { dbState } from "@/lib/db";
@@ -37,8 +38,8 @@ export async function GET(req: NextRequest) {
         attempt("Counts", () => leadCounts(since, since), null),
         attempt("Latest leads", async () => (await queryLeads({ since, limit: 30 })).leads, []),
         attempt("AI replies", async () => {
-          const [e, t] = await Promise.all([replyCounts(since), textCounts(since)]);
-          return { waiting: e.waiting + t.waiting, sent: e.sent, texts: t.sent };
+          const [e, t, w] = await Promise.all([replyCounts(since), textCounts(since), waitingPeople()]);
+          return { waiting: w.people, sent: e.sent, texts: t.sent };
         }, { waiting: 0, sent: 0, texts: 0 }),
         attempt("Customer replies", () => repliesSince(since), []),
         attempt("Pipeline", async () => {

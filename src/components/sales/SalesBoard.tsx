@@ -2,7 +2,7 @@
 // The Sales page: type in a sale by hand (like DeskManager) and see the recent sales.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { undoSaleAction } from "@/app/actions";
+import { editSaleAction, undoSaleAction } from "@/app/actions";
 import RecordSaleForm from "@/components/sales/RecordSaleForm";
 import type { LotCar, SaleRow } from "@/lib/sales";
 
@@ -19,6 +19,19 @@ export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lo
     if (!window.confirm(`The sale to ${s.name || "this customer"} fell through?\n\nThe car goes back on the lot and the customer is no longer marked as a buyer.`)) return;
     start(async () => { const r = await undoSaleAction(s.key); setMsg({ ok: r.ok, text: r.ok ? (r.message ?? "Removed.") : r.error }); router.refresh(); });
   };
+  const [editing, setEditing] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: "", phone: "", vehicle: "", price: "", date: "", coName: "", coPhone: "" });
+  const [editMsg, setEditMsg] = useState<string | null>(null);
+  const startEdit = (s: SaleRow) => {
+    setEditing(s.key); setEditMsg(null);
+    setForm({ name: s.name ?? "", phone: s.phone ?? "", vehicle: s.vehicle ?? "", price: s.price != null ? String(s.price) : "",
+      date: new Date(s.purchasedAt).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }), coName: s.coName ?? "", coPhone: s.coPhone ?? "" });
+  };
+  const saveEdit = (s: SaleRow) => start(async () => {
+    const r = await editSaleAction({ key: s.key, ...form });
+    if (!r.ok) return setEditMsg(r.error);
+    setEditing(null); setMsg({ ok: true, text: r.message ?? "Saved." }); router.refresh();
+  });
   const needle = q.trim().toLowerCase();
   const shown = sales.filter((s) => !needle || `${s.name ?? ""} ${s.vehicle ?? ""} ${s.phone ?? ""}`.toLowerCase().includes(needle));
 
@@ -51,9 +64,30 @@ export default function SalesBoard({ sales, lot, today }: { sales: SaleRow[]; lo
                   <p className="text-sm text-faint">Bought {day(s.purchasedAt)}{s.vin ? ` · VIN ${s.vin}` : ""}</p>
                 </div>
                 <div className="flex gap-2">
+                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => (editing === s.key ? setEditing(null) : startEdit(s))}>{editing === s.key ? "Cancel" : "Edit"}</button>
                   <a className="btn btn-sm" href={`/customers/${encodeURIComponent(s.key)}`}>Open customer</a>
                   <button type="button" className="btn btn-sm text-signal" disabled={pending} onClick={() => undo(s)}>Sale fell through</button>
                 </div>
+                {editing === s.key && (
+                  <div className="basis-full border-t border-line pt-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">Buyer name<input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+                      <label className="field">Buyer phone<input className="input" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+                      <label className="field">Car<input className="input" value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })} /></label>
+                      <label className="field">Sold for ($)<input className="input" inputMode="numeric" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+                      <label className="field">Day of sale<input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+                      {s.coName ? <>
+                        <label className="field">Co-buyer name<input className="input" value={form.coName} onChange={(e) => setForm({ ...form, coName: e.target.value })} /></label>
+                        <label className="field">Co-buyer phone<input className="input" inputMode="tel" value={form.coPhone} onChange={(e) => setForm({ ...form, coPhone: e.target.value })} /></label>
+                      </> : null}
+                    </div>
+                    {editMsg && <p role="alert" className="mt-2 text-[15px] font-medium text-signal">{editMsg}</p>}
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" className="btn btn-red" disabled={pending} onClick={() => saveEdit(s)}>{pending ? "Saving…" : "Save changes"}</button>
+                      <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}

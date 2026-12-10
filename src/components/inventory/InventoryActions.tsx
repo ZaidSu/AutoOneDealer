@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { notifyChanged } from "@/lib/client/live";
-import { addSaleAction, type BuyerInput, importInventorySheetAction, importInventoryTextAction, resolveMissingCarAction, resolveMissingCarsAction, removeCarsAction, markAvailableAction, markSoldAction, removeCarAction, setDepositAction, syncInventoryNowAction } from "@/app/actions";
+import { type BuyerInput, importInventorySheetAction, importInventoryTextAction, resolveMissingCarAction, resolveMissingCarsAction, removeCarsAction, markAvailableAction, markSoldAction, removeCarAction, setDepositAction, syncInventoryNowAction } from "@/app/actions";
 
 type Msg = { ok: boolean; text: string } | null;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
@@ -150,33 +150,6 @@ export function BackOnLot({ id }: { id: string }) {
     if (!window.confirm("Put this car back on the lot as available?")) return;
     start(async () => { await markAvailableAction(id); router.refresh(); notifyChanged(); });
   }}>{pending ? "…" : "Not sold"}</button>;
-}
-
-/** Log a car that sold before AutoDash started watching, so the numbers include it. */
-export function AddSale() {
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: "", price: "", date: today() });
-  const [msg, setMsg] = useState<Msg>(null);
-  const [pending, start] = useTransition();
-  const router = useRouter();
-  if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>Add a past sale</button>;
-  return (
-    <div className="panel p-4">
-      <p className="font-semibold">Add a car that already sold</p>
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <label className="field min-w-[220px] flex-1">Car<input className="input" placeholder="2019 Toyota Camry SE" value={form.title} onChange={(e) => { setForm({ ...form, title: e.target.value }); setMsg(null); }} /></label>
-        <label className="field w-36">Sold for ($)<input className="input" inputMode="numeric" placeholder="14500" value={form.price} onChange={(e) => { setForm({ ...form, price: e.target.value }); setMsg(null); }} /></label>
-        <label className="field w-44">Day sold<input type="date" className="input" max={today()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
-        <button type="button" className="btn btn-red" disabled={pending} onClick={() => start(async () => {
-          const r = await addSaleAction(form);
-          if (!r.ok) return setMsg({ ok: false, text: r.error });
-          setForm({ title: "", price: "", date: today() }); setMsg({ ok: true, text: "Added." }); router.refresh();
-        })}>{pending ? "Adding…" : "Add"}</button>
-        <button type="button" className="btn" onClick={() => setOpen(false)}>Close</button>
-      </div>
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-sm ${msg.ok ? "text-go" : "text-signal"}`}>{msg.text}</p>}
-    </div>
-  );
 }
 
 /** Paste the text of the website's inventory pages: the way to get the cars in when AutoDash can't read the website itself. */

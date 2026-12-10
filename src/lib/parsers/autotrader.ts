@@ -92,3 +92,29 @@ export function parseAutotrader(email: { text: string; html: string }): Autotrad
     viewUrl: /https:\/\/www\.autotrader\.com\/lead-dashboard\/[\w-]+/i.exec(`${email.html}\n${email.text}`)?.[0] ?? null,
   };
 }
+
+/** The shopper in an "Autotrader Shopper Lead Reminder" email ("Recent Lead": Name, Phone, Email, Vehicle Year / Make / Model, Trim, Price).
+ *  Returns null when the email has no way to reach the shopper. */
+export function parseLeadReminder(email: { text: string; html: string }): AutotraderLead | null {
+  const fromHtml = email.html ? htmlToLines(email.html) : [];
+  const fromText = email.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const has = (ls: string[]) => ls.some((l) => /^phone\s*:/i.test(l));
+  const lines = has(fromText) ? fromText : has(fromHtml) ? fromHtml : null;
+  if (!lines) return null;
+  const email_ = field(lines, "E-?Mail(?: Address)?")?.split(/\s+/)[0]?.toLowerCase() ?? null;
+  const phone = normalizePhone(field(lines, "Phone"));
+  const name = field(lines, "Name");
+  const trim = field(lines, "Trim");
+  const model = field(lines, "(?:Vehicle )?Model");
+  const car = [field(lines, "(?:Vehicle )?Year"), field(lines, "(?:Vehicle )?Make"), model, trim && !(model ?? "").toLowerCase().includes(trim.toLowerCase()) ? trim : null]
+    .filter(Boolean).join(" ");
+  if (!phone && !(email_ && EMAIL.test(email_))) return null;
+  const price = field(lines, "Price");
+  return {
+    name: name && !/@|\d{3}/.test(name) ? niceName(name) : null,
+    phone, email: email_ && EMAIL.test(email_) ? email_ : null,
+    location: null, vehicle: car || null, vin: null,
+    comments: `Autotrader's 24-hour reminder: this shopper is interested in the ${car || "car"}${price ? ` (listed at ${price.replace(/\.00$/, "")})` : ""}. They may not have been contacted yet.`,
+    viewUrl: null,
+  };
+}

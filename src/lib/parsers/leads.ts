@@ -2,7 +2,7 @@
 // Rules from the dealership: subject containing "Loan App" = credit application; subject containing "Lead" = lead.
 // No project imports (unit tested directly).
 import { containsAdf, niceName, parseAdf } from "./adf.ts";
-import { isCoxSender, isLeadReminder, parseAutotrader } from "./autotrader.ts";
+import { isCoxSender, isLeadReminder, parseAutotrader, parseLeadReminder } from "./autotrader.ts";
 import { parseFinanceApplication, parseWebsiteLead } from "./carsforsale.ts";
 import { isCarZing, parseCarZing } from "./carzing.ts";
 import { findEmail, findPhone, readContact } from "./contact.ts";
@@ -133,8 +133,13 @@ function parseLeadEmail(email: LeadEmail): ParsedLead | null {
   if (offer) {
     return { ...empty("inquiry", "OfferUp", "OfferUp message"), name: offer.name, email: offer.replyAddress, vehicle: offer.vehicle || null, comments: offer.message };
   }
-  // A "lead reminder" repeats a lead that already arrived, so it isn't a second lead.
-  if (isLeadReminder(email.from, email.subject)) return null;
+  // A "lead reminder" usually repeats a lead that already arrived (the sync ignores it then), but when the shopper has never been seen
+  // before it is the only notice there is, so it is read as a lead.
+  if (isLeadReminder(email.from, email.subject)) {
+    const r = parseLeadReminder(email);
+    if (!r) return null;
+    return { ...empty("inquiry", "Autotrader", "Lead reminder"), name: r.name, phone: r.phone, email: r.email, vehicle: r.vehicle, comments: r.comments };
+  }
   // Carfax sends its leads from its own addresses, and the subject doesn't always say "lead".
   const fromCarfax = /carfax/i.test(email.from) && !/^\s*(re|fwd?)\s*:/i.test(email.subject) && !/receipt|invoice|newsletter|webinar|unsubscribe/i.test(email.subject);
   // Edmunds CarCode: a shopper started a text chat from the website ("Respond to a New Shopper from Edmunds CarCode").

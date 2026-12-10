@@ -36,7 +36,7 @@ export default function RecordSaleButton({ lot, today }: { lot: LotCar[]; today:
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="record-sale-title" className="section-title">Record a sale</h2>
-                <p className="mt-1 text-[15px] text-muted">The car moves to Sold, the customer is saved, and a week later the AI texts to check in and ask for a Google review.</p>
+                <p className="mt-1 text-[15px] text-muted">The car moves to Sold cars on the Sales page, the customer is saved, and a week later the AI texts to check in and ask for a Google review.</p>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setOpen(false)} aria-label="Close">Close</button>
             </div>

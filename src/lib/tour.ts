@@ -31,7 +31,6 @@ export const TOUR: TourStop[] = [
   // Inventory
   { page: "/inventory", target: "inv-lot", title: "Inventory: the cars on the lot", body: "Every car on your website, copied automatically. Search by make, model, year or VIN. On each car: Deposit marks it spoken for, so the AI stops offering it; Mark sold records the sale; Delete is for a car that isn't yours. The blue CARFAX tag opens that car's report." },
   { page: "/inventory", target: "inv-sheet", title: "Keep the lot up to date", body: "Upload the inventory sheet PDF from CarsForSale. Prices and VINs update, and any car missing from the sheet comes off the lot (you then pick Sold or Remove)." },
-  { page: "/inventory", target: "inv-sold", title: "Sold cars", body: "Cars that sold, with the price, date and buyer. A car that leaves your website moves here on its own. Add a past sale adds one by hand." },
 
   // Where everything else is
   { target: "/appointments", inMenu: true, title: "Appointments", body: "Customer visits for the whole team. Visits the AI books show up here, and the team gets a text." },

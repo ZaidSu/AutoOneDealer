@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AddSale, BackOnLot, CheckNowButton, ConfirmMissing, ImportText, LotTable, UploadSheet, RemoveCar, RestoreCar } from "@/components/inventory/InventoryActions";
+import { CheckNowButton, ConfirmMissing, ImportText, LotTable, UploadSheet, RestoreCar } from "@/components/inventory/InventoryActions";
 import RecordSaleButton from "@/components/sales/RecordSaleButton";
 import DbNotice from "@/components/ui/DbNotice";
 import PageHeader from "@/components/ui/PageHeader";
 import { can } from "@/lib/auth/access";
 import { requirePageStaff } from "@/lib/auth/guard";
 import { dbState, fresh } from "@/lib/db";
-import { aiViewOfInventory, getPageStats, getSheetState, getSyncState, inventoryStats, listCars, seedInventoryOnce } from "@/lib/inventory/store";
+import { aiViewOfInventory, getPageStats, getSheetState, getSyncState, listCars, seedInventoryOnce } from "@/lib/inventory/store";
 
 export const metadata: Metadata = { title: "Inventory" };
 export const dynamic = "force-dynamic";
@@ -25,15 +25,15 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
   const staff = await requirePageStaff();
   const dev = can.useDeveloperTools(staff.role); // website-reading status and the paste box are for the developer only
   const q = String((await searchParams)?.q ?? "").trim().toLowerCase().slice(0, 60);
-  const desc = "Your cars on the lot and the ones that sold. The AI reads this to answer “is it still available?”. Sales charts are under Analytics → Sales.";
+  const desc = "Your cars on the lot. The AI reads this to answer “is it still available?”. Sold cars and sales are under Sales.";
   const header = <PageHeader title="Inventory" description={desc} action={<CheckNowButton />} />;
   const state = await dbState();
   if (state !== "ready") return <>{header}<DbNotice state={state} what="Inventory" /></>;
   await seedInventoryOnce().catch(() => undefined); // the first time, loads the cars from the website text sent on Oct 2
-  const [sync, stats, lot, sold, deleted, aiView, pageStats, sheet] = await fresh("Inventory", () => Promise.all([getSyncState(), inventoryStats(TZ), listCars("available"), listCars("sold", 100), listCars("deleted", 100), aiViewOfInventory(), dev ? getPageStats() : Promise.resolve({}), getSheetState()]));
+  const [sync, lot, deleted, aiView, pageStats, sheet] = await fresh("Inventory", () => Promise.all([getSyncState(), listCars("available"), listCars("deleted", 100), aiViewOfInventory(), dev ? getPageStats() : Promise.resolve({}), getSheetState()]));
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
-  const saleHeader = <PageHeader title="Inventory" description={desc} action={<div className="flex flex-wrap items-center gap-3"><RecordSaleButton today={today} lot={lot.map((c) => ({ id: c.id, title: c.title, vin: c.vin, price: c.price }))} /><CheckNowButton /></div>} />;
+  const saleHeader = <PageHeader title="Inventory" description={desc} action={<div className="flex flex-wrap items-center gap-3"><RecordSaleButton today={today} lot={lot.map((c) => ({ id: c.id, title: c.title, vin: c.vin, price: c.price }))} /><Link href="/sales" className="btn">Check sold cars</Link><CheckNowButton /></div>} />;
 
   const shown = q ? lot.filter((c) => `${c.title} ${c.vin ?? ""} ${c.make ?? ""} ${c.model ?? ""}`.toLowerCase().includes(q)) : lot;
 
@@ -68,14 +68,9 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
       <div className="mb-6"><ImportText /></div>
       </>}
 
-      <p className="text-[15px]"><span className="font-semibold">{stats.available}</span> on the lot · <span className="font-semibold">{stats.sold}</span> sold{stats.soldTotal ? <> ({usd(stats.soldTotal)} total)</> : null}</p>
-      {stats.soldUnknown > 0 && (
-        <p className="mt-2 text-sm text-muted">{stats.soldUnknown} car{stats.soldUnknown === 1 ? " was" : "s were"} already marked Sold when AutoDash first saw {stats.soldUnknown === 1 ? "it" : "them"}, so there's no sale date or price. Click Not sold to put one back on the lot, or add its real sale with Add a past sale.</p>
-      )}
-
       <section data-tour="inv-lot" aria-labelledby="lot" className="mt-8">
         <h2 id="lot" className="mb-1 text-lg font-semibold">On the lot <span className="text-muted">{q ? `${shown.length} of ${lot.length}` : lot.length}</span></h2>
-        <p className="mb-3 text-sm text-muted">Copied from your website. When a car disappears from the website it moves to Sold on its own. Sold by hand sooner? Use Mark sold. A car that isn't yours (it's on the website for someone else)? Use Delete.</p>
+        <p className="mb-3 text-sm text-muted">Copied from your website. When a car disappears from the website it moves to Sales on its own (under Sold cars). Sold by hand sooner? Use Mark sold. A car that isn't yours (it's on the website for someone else)? Use Delete.</p>
         <form method="get" className="mb-3 flex gap-2">
           <input name="q" defaultValue={q} placeholder="Search by make, model, year or VIN" className="h-10 w-72 max-w-full rounded-md border border-line bg-white px-3 text-[15px]" />
           <button className="btn" type="submit">Search</button>
@@ -86,34 +81,6 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
         )}
       </section>
 
-      <section data-tour="inv-sold" aria-labelledby="sold" className="mt-10">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="sold" className="text-lg font-semibold">Sold <span className="text-muted">{stats.sold}</span></h2>
-            <p className="text-sm text-muted">&ldquo;Left the website&rdquo; is AutoDash noticing a car disappeared (a car taken down for another reason would show here too). Fix any by hand.</p>
-          </div>
-          <AddSale />
-        </div>
-        {sold.length === 0 ? <p className="panel p-5 text-muted">No sales recorded yet. Once a car leaves your website it shows up here.</p> : (
-          <div className="panel overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[15px]">
-              <thead className="border-b border-line text-sm text-muted"><tr><th className="px-4 py-2.5 font-semibold">Car</th><th className="px-4 py-2.5 font-semibold">Sold for</th><th className="px-4 py-2.5 font-semibold">Date</th><th className="px-4 py-2.5 font-semibold">Customer</th><th className="px-4 py-2.5 font-semibold">VIN</th><th className="px-4 py-2.5" /></tr></thead>
-              <tbody className="divide-y divide-line">
-                {sold.map((c) => (
-                  <tr key={c.id}>
-                    <td className="px-4 py-2.5 font-medium">{c.title}</td>
-                    <td className="px-4 py-2.5 tabular-nums">{usd(c.soldPrice ?? c.price)}</td>
-                    <td className="px-4 py-2.5 text-muted">{c.soldAt ? day(c.soldAt) : "date unknown"}</td>
-                    <td className="px-4 py-2.5">{c.soldCustomerKey ? <Link href={`/customers/${encodeURIComponent(c.soldCustomerKey)}`} className="font-medium hover:underline">{c.soldCustomerName || "Customer"}</Link> : <span className="text-muted">none recorded</span>}</td>
-                    <td className="px-4 py-2.5 font-mono text-sm text-muted">{c.vin ?? "not read yet"}</td>
-                    <td className="px-4 py-2.5 text-right"><span className="inline-flex gap-2"><BackOnLot id={c.id} /><RemoveCar id={c.id} /></span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
       {deleted.length > 0 && (
         <details className="mt-10">
           <summary className="cursor-pointer text-lg font-semibold">Deleted cars <span className="text-muted">{deleted.length}</span></summary>

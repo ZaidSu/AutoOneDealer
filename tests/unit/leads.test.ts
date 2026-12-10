@@ -200,3 +200,15 @@ test("Carfax Car Listings ADF lead: name, trim, zip, VIN, and without Carfax's o
   assert.equal(lead.vin, "1G1105S31LU113793");
   assert.doesNotMatch(lead.comments ?? "", /Lead provided by/);
 });
+
+import { parseLead as parseLeadReminderCase } from "../../src/lib/parsers/leads.ts";
+test("an Autotrader lead reminder is read as a lead (the sync ignores it when the shopper is already known)", () => {
+  const text = ["24-Hour Follow Up Reminder", "Recent Lead", "Name: Test Shopper", "Phone: 945-555-0137", "Email: test.shopper@example.com", "Vehicle Year: 2019", "Vehicle Make: Chrysler", "Vehicle Model: 300", "Trim: S", "Price: $23,220.00", "Dealership Name: Auto One Motors LLC"].join("\n");
+  const lead = parseLeadReminderCase({ from: "Autotrader <email@messages.autotrader.com>", subject: "Autotrader Shopper Lead Reminder: 2019 Chrysler 300", text, html: "", mailbox: "x@y.com" } as never);
+  assert.ok(lead);
+  assert.equal(lead!.name, "Test Shopper");
+  assert.equal(lead!.phone, "9455550137");
+  assert.equal(lead!.email, "test.shopper@example.com");
+  assert.equal(lead!.vehicle, "2019 Chrysler 300 S");
+  assert.equal(lead!.provider, "Autotrader");
+});

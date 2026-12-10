@@ -859,22 +859,6 @@ export async function removeReviewAction(id: string): Promise<ActionResult> {
   return { ok: true, message: "Removed." };
 }
 
-export async function addSaleAction(input: { title: string; price: string; date: string }): Promise<ActionResult> {
-  const staff = await requireStaff();
-  if (!staff) return fail("Your session ended. Sign in again.");
-  const title = cleanName(input.title, 100);
-  const price = Number(String(input.price ?? "").replace(/[^\d]/g, ""));
-  if (title.length < 4) return fail("Enter the car, like 2019 Toyota Camry SE.");
-  if (!price || price > 10_000_000) return fail("Enter what it sold for.");
-  const when = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date)) ? new Date(`${input.date}T12:00:00-05:00`) : new Date();
-  if (when.getTime() > Date.now() + 86400_000) return fail("The sale date can't be in the future.");
-  const year = Number(/\b((?:19|20)\d{2})\b/.exec(title)?.[1]) || null;
-  const { addSale } = await import("@/lib/inventory/store");
-  try { await addSale({ title, year, price, soldOn: when }, staff.name); } catch { return NO_DB; }
-  revalidatePath("/inventory");
-  return { ok: true, message: "Sale added." };
-}
-
 // ---- To do list ----
 
 const TODO_CONTACT_REASONS = new Set(["new_lead", "application", "callback"]);
@@ -1261,4 +1245,32 @@ export async function pipelineHistoryAction(key: string): Promise<{ ok: true; ev
   try {
     return { ok: true, events: await (await import("@/lib/pipeline/store")).cardHistory(String(key)) };
   } catch { return { ok: false, error: "Couldn't load the history." }; }
+}
+
+/** Fix a sale that was typed in wrong: name, phone, car, price, day, co-buyer. */
+export async function editSaleAction(input: { key: string; name: string; phone: string; vehicle: string; price: string; date: string; coName?: string; coPhone?: string }): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!staff) return fail("Your session ended. Sign in again.");
+  const key = String(input.key ?? "");
+  if (!KEY_PATTERN.test(key)) return fail("Unknown sale.");
+  const name = cleanName(input.name, 80);
+  if (!name) return fail("Enter the buyer's name.");
+  const phone = String(input.phone ?? "").replace(/\D/g, "").replace(/^1(\d{10})$/, "$1");
+  if (phone ? phone.length !== 10 : key.startsWith("p-")) return fail("Enter the buyer's 10-digit phone number.");
+  const vehicle = cleanName(input.vehicle, 80);
+  const priceText = String(input.price ?? "").replace(/[$,\s]/g, "");
+  const price = priceText === "" ? null : Number(priceText);
+  if (price !== null && (!Number.isFinite(price) || price < 0 || price > 5_000_000)) return fail("Enter the sale price as a number, like 14995.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.date))) return fail("Pick the day of the sale.");
+  if (new Date(`${input.date}T12:00:00-05:00`).getTime() > Date.now() + 86400_000) return fail("The sale date can't be in the future.");
+  const coName = cleanName(input.coName ?? "", 80);
+  const coPhone = String(input.coPhone ?? "").replace(/\D/g, "").replace(/^1(\d{10})$/, "$1");
+  if (coPhone && coPhone.length !== 10) return fail("Enter the co-buyer's 10-digit phone number, or clear it.");
+  const sql = await (await import("@/lib/db")).readyDb();
+  if (!sql) return NO_DB;
+  const { editSale } = await import("@/lib/sales/edit");
+  const r = await editSale(sql, { key, name, phone, vehicle, price: price === null ? null : Math.round(price), date: input.date, coName, coPhone }, staff.name);
+  if (!r.ok) return fail(r.error);
+  revalidatePath("/", "layout");
+  return { ok: true, message: r.changed.length ? `Saved (${r.changed.join(", ")}).` : "Nothing was changed." };
 }

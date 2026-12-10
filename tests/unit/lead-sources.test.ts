@@ -45,8 +45,9 @@ test("Autotrader phone call and test drive requests are described in plain words
   assert.match(drive.comments!, /Asked for a test drive on 12\/03\/2026 at 09:00/);
 });
 
-test("an Autotrader lead reminder is not a second lead", () => {
-  assert.equal(autotrader(AT, "Autotrader Shopper Lead Reminder: 2021 Chrysler 300", "email@messages.autotrader.com"), null);
+test("an Autotrader lead reminder with a shopper in it is read (the sync drops it if the shopper is already known); one with nobody in it is not a lead", () => {
+  assert.ok(autotrader(AT, "Autotrader Shopper Lead Reminder: 2021 Chrysler 300", "email@messages.autotrader.com"));
+  assert.equal(autotrader("Nothing about a shopper here.", "Autotrader Shopper Lead Reminder: 2021 Chrysler 300", "email@messages.autotrader.com"), null);
 });
 
 test("Cars.com: the shopper's name is read, and the footer and dealer block are ignored", () => {

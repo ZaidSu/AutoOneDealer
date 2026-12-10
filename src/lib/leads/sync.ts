@@ -86,6 +86,12 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
             const [earlier] = await sql!`select 1 from leads where email = ${lead.email} and not ignored and message_id <> ${lead.messageId} limit 1`;
             if (earlier) { await markIgnored(lead.messageId, lead.receivedAt, lead.subject, sql!); return; }
           }
+          // Autotrader's 24-hour reminder repeats a lead we already have; it only counts when this shopper is new to us.
+          if (/lead reminder/i.test(lead.subject)) {
+            const [earlier] = await sql!`select 1 from leads where not ignored and message_id <> ${lead.messageId}
+              and ((${lead.phone}::text is not null and phone = ${lead.phone}) or (${lead.email}::text is not null and lower(email) = lower(${lead.email}))) limit 1`;
+            if (earlier) { await markIgnored(lead.messageId, lead.receivedAt, lead.subject, sql!); return; }
+          }
           if (await saveLead(lead, sql!)) {
             added++;
             if (lead.receivedAt > Date.now() - 3 * 86400_000) handled.push(lead.messageId);
@@ -139,6 +145,17 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
       }
     }
 
+    // 1b3. Autotrader "Lead Reminder" emails were all skipped before. Look at the last two days once: a shopper we never got a lead for is a lead.
+    const [catchupRem] = await sql`select value from app_settings where key = 'catchup_reminders'`;
+    if (!catchupRem && Date.now() < deadline - 3000) {
+      const result = await gmail.listPage(`subject:"lead reminder" -in:sent -in:drafts after:${Math.floor(Date.now() / 1000) - 2 * 86400}`, PAGE);
+      // The skipped ones were saved as empty "ignored" placeholders; clear those so the emails are read again.
+      if (result.ids.length) await sql`delete from leads where message_id = any(${result.ids}) and ignored and coalesce(subject, '') = ''`;
+      if (await importIds(result.ids)) {
+        await sql`insert into app_settings (key, value) values ('catchup_reminders', 'done') on conflict (key) do update set value = 'done'`;
+      }
+    }
+
     // 1c. Repairs for leads saved before the parser learned CarsForSale's newer email layout: loan applications with a
     //     missing or wrong applicant name, and website leads with no car. Re-reads those emails and fixes the rows.
     //     Only touches bad rows, so once they're fixed it costs one small query.
@@ -172,7 +189,10 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
             gaveUpChanged = true;
           }
         } catch (error) {
-          console.error("Couldn't re-read a lead email to repair it:", error instanceof Error ? error.message : "unknown");
+          const why = error instanceof Error ? error.message : "unknown";
+          // An email Gmail can never give back (deleted, or "failedPrecondition") is given up on, instead of being tried every 5 minutes forever.
+          if (/failedPrecondition|404|not ?found/i.test(why)) { gaveUp = [...gaveUp, row.message_id].slice(-3000); gaveUpChanged = true; }
+          else console.error("Couldn't re-read a lead email to repair it:", why);
         }
       }
       if (gaveUpChanged) {

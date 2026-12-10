@@ -301,16 +301,17 @@ export async function inventoryHousekeeping(): Promise<{ cleared: number; merged
 
 export type SaleCarResult = { ok: true; id: string } | { ok: false; error: string };
 /** Gets the inventory row for a car sold by hand, never making a second row for a VIN we already have:
- *  on the lot -> that car; already sold -> refused; deleted/removed -> that same row is used again. No VIN -> a new row. */
+ *  on the lot -> that car; already sold to a saved buyer -> refused (sold with no buyer saved -> that car); deleted/removed -> that same row is used again. No VIN -> a new row. */
 export async function carForSale(input: { title: string; year: number | null; vin: string | null; price: number | null }): Promise<SaleCarResult> {
   dropCached("inv:");
   const sql = await readyDb();
   if (!sql) throw new Error("no_db");
   if (input.vin) {
-    const rows = await sql`select id, status, title, sold_at, sold_customer_name from inventory where upper(vin) = ${input.vin} and status in ('available', 'unconfirmed', 'sold', 'deleted', 'removed') order by
+    const rows = await sql`select id, status, title, sold_at, sold_customer_key, sold_customer_name from inventory where upper(vin) = ${input.vin} and status in ('available', 'unconfirmed', 'sold', 'deleted', 'removed') order by
       case status when 'sold' then 0 when 'available' then 1 when 'unconfirmed' then 2 else 3 end limit 1`;
     const hit = rows[0];
-    if (hit?.status === "sold") {
+    // A car that only "left the website" (marked sold by AutoDash, no buyer saved) is the car being sold: the sale is saved on it.
+    if (hit?.status === "sold" && hit.sold_customer_key) {
       const when = hit.sold_at ? new Date(hit.sold_at as string).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" }) : "earlier";
       return { ok: false, error: `That VIN is already sold (${hit.title ?? "this car"}, ${when}${hit.sold_customer_name ? ` to ${hit.sold_customer_name}` : ""}). A car can only be sold once. If that sale fell through, open it under Recent sales and use "Sale fell through" first.` };
     }
@@ -372,16 +373,6 @@ export async function markAvailable(id: string) {
   // Back on the lot. Cleared of the sale; the website decides from here (if it's still listed it stays available).
   await sql`update inventory set status = 'available', sold_at = null, sold_price = null, sold_by = null, sold_note = null, sold_customer_key = null, sold_customer_name = null, deposit_at = null, deposit_by = null, missed = 0, last_seen = now(), updated_at = now() where id = ${id}`;
 }
-export async function addSale(input: { title: string; year: number | null; price: number; soldOn: Date }, by: string) {
-  dropCached("inv:");
-  const sql = await readyDb();
-  if (!sql) throw new Error("no_db");
-  const slug = input.title.replace(/^\s*(?:19|20)\d{2}\s+/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const { make, model } = makeAndModel({ title: input.title, slug, year: input.year });
-  await sql`insert into inventory (id, title, year, make, model, slug, price, status, sold_at, sold_price, sold_by, sold_note, last_seen)
-    values (${`manual-${Date.now()}`}, ${input.title}, ${input.year}, ${make}, ${model}, ${slug}, ${input.price}, 'sold', ${input.soldOn}, ${input.price}, ${by}, 'Added by staff', now())`;
-}
-
 // ---- VIN and photos from each car's own page ----
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
