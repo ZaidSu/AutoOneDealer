@@ -1,5 +1,6 @@
 // Texting: conversations with customers, STOP/START handling, and AI replies that sound like a real salesperson.
 // Every text (sent, received, or an AI draft waiting for approval) is a row in sms_messages.
+import { plainPunctuation } from "./gsm";
 import { CARZING_FROM } from "@/lib/parsers/carzing";
 import { typingDelayMs } from "@/lib/ai/typing";
 import { firstTextBody } from "@/lib/sms/first-text";
@@ -156,7 +157,7 @@ export async function sendText(opts: { customerKey: string | null; phone: string
   if (await isOptedOut(e164)) return { ok: false, error: "This customer replied STOP. They can't be texted unless they reply START." };
   const blocked = await textBlock(e164);
   if (blocked) return { ok: false, error: blocked.message };
-  let body = opts.body.trim().slice(0, 1200);
+  let body = plainPunctuation(opts.body.trim()).slice(0, 1200); // plain quotes and dashes keep a text at 160 characters per segment instead of 70
   if (body.length < 2) return { ok: false, error: "Write a message first." };
   if (/\bfile:\/\/|\b[a-z]:\\(?:users|documents)/i.test(body)) return { ok: false, error: "That link points to a file on your own computer, so the customer can't open it. Paste a web link instead (for a Carfax, use the link from carfax.com)." };
   const [earlier] = await sql`select 1 from sms_messages where phone = ${e164} and direction = 'out' and status in ('sent', 'delivered', 'queued') limit 1`;
