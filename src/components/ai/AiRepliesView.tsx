@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { discardAiReplyAction, draftAiRepliesNowAction, sendAiReplyAction, setAutoSendAction } from "@/app/actions";
+import CustomerEmails from "@/components/customers/CustomerEmails";
 import type { AiReply, LeadOutcome } from "@/lib/ai/replies";
 
 type Setup = { ai: boolean; canSend: boolean; gmail: boolean; lastTimer: number | null };
@@ -16,6 +17,7 @@ const ago = (ms: number) => {
 /** Replies waiting for a person, and what the AI did with each recent lead. (Settings and history have their own pages.) */
 export default function AiRepliesView({ drafts: initialDrafts, canSend, outcomes }: { drafts: AiReply[]; canSend: boolean; outcomes: LeadOutcome[] }) {
   const [drafts, setDrafts] = useState(initialDrafts);
+  const [openLead, setOpenLead] = useState<string | null>(null);
   return (
     <div className="grid gap-8">
       <section aria-labelledby="waiting">
@@ -35,19 +37,36 @@ export default function AiRepliesView({ drafts: initialDrafts, canSend, outcomes
 
       <section aria-labelledby="recent-leads">
         <h2 id="recent-leads" className="mb-1 text-lg font-semibold">Recent leads and what the AI did</h2>
-        <p className="mb-3 text-sm text-muted">Every lead from the last 2 days, so you can see why one did or didn&apos;t get a reply.</p>
+        <p className="mb-3 text-sm text-muted">Every lead with an email address from the last 2 days. Click anyone to see their emails and why they did or didn&apos;t get a reply.</p>
         {outcomes.length === 0 ? <p className="panel p-5 text-muted">No leads in the last 2 days.</p> : (
           <ul className="panel divide-y divide-line">
-            {outcomes.map((o) => (
-              <li key={o.leadId} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3">
-                <span className={`mt-0.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${OUTCOME[o.outcome].cls}`}>{OUTCOME[o.outcome].label}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{o.name || "Name not provided"} <span className="font-normal text-muted">{o.email ?? "no email"}{o.provider ? `, ${o.provider}` : ""}</span></p>
-                  <p className="text-sm text-muted">{o.reason}</p>
-                </div>
-                <span className="text-sm text-muted">{when(o.receivedAt)}</span>
-              </li>
-            ))}
+            {outcomes.map((o) => {
+              const open = openLead === o.leadId;
+              return (
+                <li key={o.leadId}>
+                  <button type="button" aria-expanded={open} onClick={() => setOpenLead(open ? null : o.leadId)}
+                    className={`flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3 text-left ${open ? "bg-paper" : "hover:bg-paper/60"}`}>
+                    <span className={`mt-0.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${OUTCOME[o.outcome].cls}`}>{OUTCOME[o.outcome].label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{o.name || "Name not provided"}{o.provider ? <span className="font-normal text-muted">, {o.provider}</span> : null}</span>
+                      <span className="block truncate text-sm text-muted">{o.vehicle ?? o.email}</span>
+                    </span>
+                    <span className="text-sm text-muted">{when(o.receivedAt)}<span aria-hidden className={`ml-2 inline-block text-lg leading-none text-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span></span>
+                  </button>
+                  {open && (
+                    <div className="border-t border-line bg-paper px-5 pb-4 pt-3">
+                      <p className="text-sm text-muted"><span className="font-semibold text-ink">{o.email}</span> · {o.reason}</p>
+                      {o.customerKey
+                        ? <>
+                            <CustomerEmails customerKey={o.customerKey} hasEmail />
+                            <Link href={`/customers/${encodeURIComponent(o.customerKey)}`} className="panel-link mt-3 inline-block">Open customer →</Link>
+                          </>
+                        : <p className="mt-2 text-sm text-muted">This lead isn&apos;t linked to a customer page yet.</p>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

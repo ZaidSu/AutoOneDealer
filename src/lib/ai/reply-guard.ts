@@ -103,5 +103,7 @@ export function isReaction(text: string): boolean {
     || /^(?:removed an? \w+ from|removed a reaction)\b/i.test(t);
 }
 
+/** What shows in the conversation when a customer sends a picture or file with no words (the picture itself stays in Twilio). */
+export const PICTURE_TEXT = "(Sent a picture or file)";
 /** A text with no words in it: usually a picture or a voice note the AI can't see. A person should look at it. */
-export const isBlankText = (text: string) => String(text ?? "").replace(/[\s​﻿]/g, "").length === 0;
+export const isBlankText = (text: string) => String(text ?? "").replace(/[\s​﻿]/g, "").length === 0 || String(text ?? "").trim() === PICTURE_TEXT;

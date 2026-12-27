@@ -1,6 +1,6 @@
 "use client";
 // The guided tour: dims the screen, lights up one part of the app at a time, and explains it in a small card with Back / Next.
-// Started from the account menu or the Home page (the TOUR_EVENT), or with ?tour=1 in the address.
+// Started from the account menu or the Dashboard (the TOUR_EVENT), or with ?tour=1 in the address.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOUR, TOUR_DONE_KEY, TOUR_EVENT } from "@/lib/tour";

@@ -39,7 +39,7 @@ export default async function AutomationsPage() {
       <section aria-labelledby="checkins" className="panel mt-8 p-5">
         <h2 id="checkins" className="text-lg font-semibold">Follow up when a customer goes quiet</h2>
         <p className="mt-1 text-sm text-muted">
-          If someone doesn&apos;t answer, the AI checks back <b>twice</b>, by text or email, then leaves them alone for good.
+          If someone doesn&apos;t answer, the AI checks back <b>once</b>, by text or email, then leaves them alone for good.
           It stays out if your team already wrote or called, or if they asked for a person, booked a visit, bought, said no or replied STOP.
           Follow-ups only go out when the AI is working, between 8 AM and 9 PM. If automatic sending is off, they wait for someone to click Send.
         </p>

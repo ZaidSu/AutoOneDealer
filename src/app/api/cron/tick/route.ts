@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     report.purchaseFollowups = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
-  // People who went quiet: at most two follow-ups each.
+  // People who went quiet: at most one follow-up each.
   try {
     report.checkIns = left() > 12_000 ? await within(left() - 5_000, sendCheckIns({ max: 2 })) : "skipped (out of time, next run)";
   } catch (error) {

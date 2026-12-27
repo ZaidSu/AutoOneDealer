@@ -298,6 +298,16 @@ create table if not exists ai_followups (
 );
 alter table ai_followups enable row level security;
 alter table sms_messages add column if not exists ai_checked boolean not null default false;
+-- v37: indexes for the queries behind the Dashboard and the AI (the "since last night" lists filter on coalesce(sent_at, created_at), which no
+-- index covered, so each page load read whole tables and sometimes hit the database's time limit)
+create index if not exists sms_messages_when on sms_messages ((coalesce(sent_at, created_at)));
+create index if not exists ai_replies_when on ai_replies ((coalesce(sent_at, created_at)));
+create index if not exists ai_replies_customer on ai_replies (customer_key, created_at desc);
+create index if not exists ai_replies_email on ai_replies (to_email, created_at desc);
+create index if not exists leads_received on leads (received_at desc);
+create index if not exists sms_messages_sent on sms_messages (sent_at desc) where sent_at is not null;
+create index if not exists ai_replies_sent on ai_replies (sent_at desc) where sent_at is not null;
+
 -- v32: Deals board (working, pending, done, dead) with each deal's lender funding, read from Westlake's funding emails
 create table if not exists deals (
   id bigserial primary key,

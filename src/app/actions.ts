@@ -588,7 +588,7 @@ export async function saveCheckInSettingsAction(on: boolean, firstDays: number, 
   const { saveCheckInSettings } = await import("@/lib/ai/checkins");
   try { await saveCheckInSettings({ on: Boolean(on), firstDays: days[0], secondDays: days[1] }); } catch { return NO_DB; }
   revalidatePath("/ai/automations");
-  return { ok: true, message: on ? "Saved. Quiet customers get two follow-ups, then the AI leaves them alone." : "Saved. The AI won't follow up with quiet customers." };
+  return { ok: true, message: on ? "Saved. Quiet customers get one follow-up, then the AI leaves them alone." : "Saved. The AI won't follow up with quiet customers." };
 }
 
 export async function saveAiScheduleAction(input: { days: number[]; from: string; to: string }): Promise<ActionResult> {

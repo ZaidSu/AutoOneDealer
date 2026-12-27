@@ -1,7 +1,8 @@
-// When a customer goes quiet, the AI checks back at most TWICE, ever, and then leaves them alone.
+// When a customer goes quiet, the AI checks back ONCE, ever, and then leaves them alone (so a customer who never answers gets two texts
+// in total: the first one and the follow-up).
 // Pure logic, no project imports (unit tested directly).
 
-export const MAX_FOLLOW_UPS = 2;
+export const MAX_FOLLOW_UPS = 1;
 export const DEFAULT_FIRST_DAYS = 1;
 export const DEFAULT_SECOND_DAYS = 3;
 /** A follow-up that couldn't go out on time (AI off, long weekend) is dropped after this many extra days, not sent weeks late. */

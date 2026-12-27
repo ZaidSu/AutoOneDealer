@@ -1,6 +1,7 @@
 // Everything the Dashboard shows, as JSON: today's appointments and what came in since last night.
 // The page shows the browser's saved copy first, then this.
 import { waitingPeople } from "@/lib/ai/waiting";
+import { todayData } from "@/lib/today";
 import { NextResponse, type NextRequest } from "next/server";
 import { STAFF_COOKIE, validateStaff } from "@/lib/auth/session";
 import { dbState } from "@/lib/db";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   const dayEnd = zonedToUtc(addDays(today, 1), "00:00", tz)!;
 
   // Each part loads on its own, so one problem can't take the whole page down.
-  const [apptsR, countsR, latestR, aiR, repliesR, todoR] = dbReady
+  const [apptsR, countsR, latestR, aiR, repliesR, todoR, todayR] = dbReady
     ? await Promise.all([
         attempt("Today's appointments", () => appointmentsBetween(dayStart, dayEnd, null), null),
         attempt("Counts", () => leadCounts(since, since), null),
@@ -47,6 +48,14 @@ export async function GET(req: NextRequest) {
           const [c, top, reps] = await Promise.all([pipelineCounts(), topToReach(5), listReps()]);
           return { ...c, top: top.map((t) => ({ ...t, repName: reps.find((r) => r.id === t.repId)?.name ?? null })) };
         }, null),
+        attempt("Who the AI talked to", async () => {
+          const t = await todayData(Date.now());
+          if (!t) return null;
+          return {
+            conversations: t.conversations, totals: t.totals,
+            week: t.appointments.map((a) => ({ id: a.id, name: a.customerName, phone: a.phone, vehicle: a.vehicle, repName: a.repName, customerKey: a.customerKey, startsAt: a.startsAt.getTime(), status: a.status })),
+          };
+        }, null),
       ])
     : [];
   const problems = [apptsR, countsR, latestR].map((r) => r?.error).filter(Boolean) as string[];
@@ -59,6 +68,7 @@ export async function GET(req: NextRequest) {
     latest: latestR?.data ?? [],
     replies: repliesR?.data ?? [],
     pipeline: todoR?.data ?? null,
+    today: todayR?.data ?? null,
     appointmentsToday: apptsR?.data?.filter((a) => a.status !== "canceled").map((a) => ({ ...a, startsAt: a.startsAt.getTime(), endsAt: undefined })) ?? null,
     // Texts come later; emails are real once the AI key is set.
     ai: { enabled: aiConfigured(), emails: aiR?.data?.sent ?? 0, waiting: aiR?.data?.waiting ?? 0, texts: aiR?.data?.texts ?? 0 },

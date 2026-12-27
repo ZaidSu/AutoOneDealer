@@ -5,6 +5,7 @@ import { refreshSummarySoon } from "@/lib/ai/summary";
 import { aiHoursOpen } from "@/lib/ai/schedule";
 import { aiReplyToText, receiveText } from "@/lib/sms";
 import { publicUrl, validTwilioSignature } from "@/lib/sms/twilio";
+import { PICTURE_TEXT } from "@/lib/ai/reply-guard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +18,9 @@ export async function POST(req: NextRequest) {
     console.error("[autodash:sms] rejected a webhook with a bad signature");
     return new NextResponse("bad signature", { status: 403 });
   }
-  const result = await receiveText(params.From ?? "", params.Body ?? "", params.MessageSid ?? "");
+  // A picture or file with no words arrives with an empty Body: show it in the conversation instead of a blank line.
+  const said = (params.Body ?? "").trim() ? (params.Body ?? "") : Number(params.NumMedia ?? 0) > 0 ? PICTURE_TEXT : "";
+  const result = await receiveText(params.From ?? "", said, params.MessageSid ?? "");
   // Lead alerts from Carfax and other automated senders (short codes) are not customers: show them to staff, never auto-reply.
   const automated = /carfax/i.test(params.Body ?? "") && /\blead\b|new customer|shopper/i.test(params.Body ?? "") || String(params.From ?? "").replace(/\D/g, "").length < 10;
   if (result && !result.keyword && !automated) {

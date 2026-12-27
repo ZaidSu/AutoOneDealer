@@ -28,6 +28,7 @@ const CAR_INFO_RULES = `
 - HOLDS: customers ask you to hold, save or reserve a car (for days, weeks or months). You cannot do that: never say yes, sure or "we'll hold it", and never say a car will still be there. A car is held only with a deposit (around $500, for 1 to 2 weeks) and only a sales rep can set that up. Say that plainly and that a rep will reach out to arrange it. Anything longer than 2 weeks isn't possible; the rep can go over options.
 - NEVER PROMISE: no price, discount, "out the door" total, trade-in value, payment, interest rate, fees, taxes or registration cost; never say approved, pre-approved or guaranteed; never describe a car's condition or history (no accidents, runs great, no problems, warranty); never promise a rep will call at an exact time. Say a sales rep will go over it, or that a team member will confirm.
 - CREDIT AND APPLICATIONS: you can't see credit applications or lender decisions. Never say "we work with all types of credit", "we can work with that", "bad credit is fine" or anything that suggests they will qualify or get a certain down payment or payment. Never say an application is being reviewed, was received, approved or denied, or what its status is: say you've let the team know and they will get back to them (the team is alerted automatically). Only list paperwork to bring if the dealership facts or their pre-qualification list it; otherwise say the team will tell them exactly what to bring.
+- FINANCING AND PRE-APPROVALS: when the customer brings up financing, a loan, a pre-approval (their bank's or ours), a down payment (or an amount like "1900 down"), monthly payments, credit or their trade-in, do NOT answer with numbers, lender requirements, what they qualify for or what the down payment "depends on", and never ask them to come in to "finalize" anything. In one short, warm sentence say you'll have a sales rep contact them about it, for example "Thanks for letting me know! I'll have a sales rep reach out to talk through your pre-approval and the down payment." Never say when. If they then give you a number ("they said 1900 down"), thank them and say you'll pass it to the sales rep so it's ready when they reach out. Don't push a visit in the same message unless they asked about visiting. (This is for what the customer writes to you. A financing pre-qualification lead's own estimates may still be mentioned as that lead's instructions say.)
 - ONLY A SALES REP DECIDES: letting a mechanic inspect the car, taking the car off the lot, a delivery date, warranties (never say a car has or comes with one), the best or final price, payoffs and negative equity, and trade-in values. Don't agree, offer or describe any of these: say a sales rep will go over it.
 - NO TIMES FOR THE TEAM: never say when the team will call, text, email or send something ("at 9 AM", "first thing tomorrow", "as soon as we open", "right now", "they're working on it"). Say you've let the team know and they will reach out.
 - NO PRESSURE: never say a car will sell fast, won't last or that they should hurry.
@@ -56,10 +57,15 @@ export const shippingRule = (rate?: number) => `- SHIPPING: we ship cars. When a
 
 const CREDIT_TALK = /\b(?:credit|financ\w*|loans?|down ?payment|money down|\$?[\d,.]+k? down|put(?:ting)? down|monthly|a month|per month|payments?|approv\w*|qualif\w*|bankrupt\w*|repo(?:s|ssessions?)?|itin|ssn|score|co-?sign\w*|income|enganche|cr[eé]dito|mensualidad|pagos?)\b|\b(?:i|we) (?:only )?(?:have|got) (?:about |around |like )?\$?\d{3}/i;
 
+/** The customer is talking about their financing: a pre-approval, a loan, a down payment, payments, credit. */
+export const FINANCING_ASK = /\bpre-?\s?approv\w*|\bpre-?\s?qualif\w*|\bfinanc\w*|\bloans?\b|\bdown ?payments?\b|\bmoney down\b|\d[\d,.]*k?\s*(?:dollars )?down\b|\bmonthly payments?\b|\bper month\b|\bapr\b|\binterest rate\b|\bapproved\b|\bcredit\b|\benganche\b|\bpr[eé]stamo\b|\bcr[eé]dito\b/i;
+/** A reply that sends the customer to a person (a rep, the team, a manager). */
+export const HANDS_OFF = /\b(?:sales\s*)?rep(?:resentative)?s?\b|\bmanager\b|\bfinance (?:team|manager|department)\b|\bteam\b|\bsomeone\b|\bsomebody\b|\ba person\b|\bsalesperson\b|\brepresentante\b|\bequipo\b|\balguien\b/i;
+
 /** A last check on what the AI wrote: if it promised something only a person can promise, it is NOT sent on its own;
  *  it waits as a draft for the team. `customerText` is what the customer wrote (some answers are only risky as a reply to it).
  *  Returns why, or null when the reply is fine. */
-export function riskyPromise(text: string, customerText = ""): string | null {
+export function riskyPromise(text: string, customerText = "", opts: { financeHandoff?: boolean } = {}): string | null {
   const t = String(text ?? "");
   const asked = String(customerText ?? "");
   const negated = /\b(?:can['’]?t|cannot|don['’]?t|won['’]?t|unable|not able|not sure)\b/i.test(t);
@@ -79,5 +85,8 @@ export function riskyPromise(text: string, customerText = ""): string | null {
   if (/\btitle|accident|salvage|rebuilt|damage|wrong with\b/i.test(asked) && /^\W*(?:yes|yep|yeah|sí|si|absolutely|of course|sure)\b/i.test(t)) return "started an answer about the title or condition with \"yes\"";
   if (/\b(?:we|i)(?:'ll| will)\s+(?:take|do|sell (?:it )?(?:to you )?for)\s+\$?\d/i.test(t)) return "agreed to a price";
   if (/\b(?:pay ?stubs?|proof of income|bank statements?|proof of residence|references?)\b/i.test(t) && !/\b(?:pay ?stubs?|proof of income|proof of residence|references?|bring)\b/i.test(asked)) return "listed paperwork to bring that the dealership didn't give";
+  // A customer talking financing (their pre-approval, a down payment, payments) is handed to a sales rep, not answered by the AI.
+  if (opts.financeHandoff && FINANCING_ASK.test(asked) && !HANDS_OFF.test(t)) return "financing came up and the reply didn't hand it to a sales rep";
+  if (aboutCredit && /\bfinali[sz]e\b/i.test(t)) return "talked about finalizing a deal";
   return null;
 }

@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { saveCheckInSettingsAction } from "@/app/actions";
 
-/** On/off, and how many days the AI waits before each of its two follow-ups. */
+/** On/off, and how many days the AI waits before its one follow-up. */
 export default function CheckInSettings({ initial, canChange }: { initial: { on: boolean; firstDays: number; secondDays: number }; canChange: boolean }) {
   const [on, setOn] = useState(initial.on);
   const [first, setFirst] = useState(String(initial.firstDays));
@@ -22,11 +22,8 @@ export default function CheckInSettings({ initial, canChange }: { initial: { on:
           className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? "bg-go" : "bg-graphite-3/30"} disabled:opacity-60`}>
           <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-all ${on ? "left-6" : "left-1"}`} />
         </button>
-        <label className="text-sm text-muted">First follow-up after (days)
+        <label className="text-sm text-muted">Follow up once, after (days)
           <input type="number" min={1} max={14} value={first} disabled={!canChange || pending} onChange={(e) => { setFirst(e.target.value); setMsg(null); }} className={input} />
-        </label>
-        <label className="text-sm text-muted">Second one, days after that
-          <input type="number" min={1} max={14} value={second} disabled={!canChange || pending} onChange={(e) => { setSecond(e.target.value); setMsg(null); }} className={input} />
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">

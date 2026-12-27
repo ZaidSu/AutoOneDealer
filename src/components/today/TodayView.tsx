@@ -1,5 +1,5 @@
 "use client";
-// "What's happening today": who the AI talked to since 6 PM yesterday (click one to read the texts and emails back and
+// Two parts of the Dashboard: who the AI talked to since 6 PM yesterday (click one to read the texts and emails back and
 // forth), and the appointments coming up with each salesperson as a colored label.
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -31,38 +31,23 @@ export function RepLabel({ name }: { name: string | null }) {
   return <span className="pill" style={{ background: c.bg, color: c.fg }}>{name}</span>;
 }
 
-export default function TodayView({ now, me, conversations, totals, appointments }: {
+/** Who the AI talked to since 6 PM yesterday; click anyone to read the whole conversation. */
+export function AiContacted({ now, me, conversations, totals }: {
   now: number; me: string;
   conversations: TodayConversation[];
   totals: { aiTexts: number; aiEmails: number; waiting: number; people: number };
-  appointments: TodayAppointment[];
 }) {
   const [filter, setFilter] = useState<Filter>(totals.waiting ? "review" : "all");
   const [openId, setOpenId] = useState<string | null>(null);
   const shown = useMemo(() => conversations.filter((c) =>
     filter === "all" ? true : filter === "review" ? c.waiting > 0 : filter === "texts" ? c.aiTexts + c.theirTexts > 0 : c.emails.length > 0), [conversations, filter]);
-  const today = dayKey(now);
-  const todaysVisits = appointments.filter((a) => dayKey(a.startsAt) === today).length;
-  const nextId = appointments.find((a) => a.startsAt >= now - 15 * 60_000 && a.status === "scheduled")?.id;
   const first = me.split(" ")[0];
-
   return (
-    <div className="grid gap-6">
-      {/* The numbers in one line */}
-      <section data-tour="home-figures" aria-label="Since 6 PM yesterday" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Figure value={totals.people} label="people the AI talked to" />
-        <Figure value={totals.aiTexts} label={`AI text${totals.aiTexts === 1 ? "" : "s"} sent`} />
-        <Figure value={totals.aiEmails} label={`AI email${totals.aiEmails === 1 ? "" : "s"} sent`} />
-        <Figure value={totals.waiting} label={totals.waiting ? "waiting for you to check" : "nothing waiting for you"} tone={totals.waiting ? "red" : undefined} />
-      </section>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        {/* AI contacted */}
-        <section data-tour="home-ai" aria-labelledby="ai-contacted" className="min-w-0">
+    <section data-tour="dash-ai" aria-labelledby="ai-contacted" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="ai-contacted" className="section-title">AI contacted</h2>
-              <p className="text-sm text-muted">Click anyone to read the texts and emails back and forth.{totals.waiting ? " The ones waiting for you are at the top." : ""}</p>
+              <p className="text-sm text-muted">{totals.people} {totals.people === 1 ? "person" : "people"} since 6 PM yesterday: {totals.aiTexts} AI text{totals.aiTexts === 1 ? "" : "s"} and {totals.aiEmails} AI email{totals.aiEmails === 1 ? "" : "s"} sent. Click anyone to read the texts and emails back and forth.{totals.waiting ? " The ones waiting for you are at the top." : ""}</p>
             </div>
             <div className="choice-row" role="group" aria-label="Show">
               {([["all", `All ${conversations.length}`], ["review", `Needs you ${conversations.filter((c) => c.waiting).length}`], ["texts", "Texts"], ["emails", "Emails"]] as [Filter, string][]).map(([f, label]) => (
@@ -118,9 +103,16 @@ export default function TodayView({ now, me, conversations, totals, appointments
             Important things still come by text: when a customer asks for a person or wants to talk numbers, and when the AI books a visit, the alert phones under Dealership info get a text right away.
           </p>
         </section>
+  );
+}
 
-        {/* Upcoming appointments */}
-        <section data-tour="home-appts" aria-labelledby="upcoming" className="min-w-0">
+/** Appointments today and the rest of the week, grouped by day, each with its salesperson as a colored label. */
+export function UpcomingAppointments({ now, appointments }: { now: number; appointments: TodayAppointment[] }) {
+  const today = dayKey(now);
+  const todaysVisits = appointments.filter((a) => dayKey(a.startsAt) === today).length;
+  const nextId = appointments.find((a) => a.startsAt >= now - 15 * 60_000 && a.status === "scheduled")?.id;
+  return (
+    <section data-tour="dash-appts" aria-labelledby="upcoming" className="min-w-0">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <h2 id="upcoming" className="section-title">Upcoming appointments</h2>
@@ -160,17 +152,6 @@ export default function TodayView({ now, me, conversations, totals, appointments
             </div>
           )}
         </section>
-      </div>
-    </div>
-  );
-}
-
-function Figure({ value, label, tone }: { value: number; label: string; tone?: "red" }) {
-  return (
-    <div className={`rounded-lg border px-4 py-3 ${tone === "red" ? "border-signal/30 bg-signal-soft" : "border-line bg-white"}`}>
-      <p className={`text-3xl font-normal tabular-nums leading-tight ${tone === "red" ? "text-signal" : ""}`}>{value}</p>
-      <p className="text-sm text-muted">{label}</p>
-    </div>
   );
 }
 

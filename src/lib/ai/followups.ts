@@ -173,7 +173,7 @@ ${reply.body}`;
     const subject = /^re:/i.test(reply.subject) ? reply.subject : `Re: ${reply.subject}`;
     const [row] = await sql`insert into ai_replies ${sql({ ...base, subject: subject.slice(0, 150), body, status: "draft" })} on conflict (lead_id) do nothing returning id`;
     out.drafted++;
-    const held = riskyPromise(body, String(reply.body ?? "")) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
+    const held = riskyPromise(body, String(reply.body ?? ""), { financeHandoff: true }) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
     if (held && row) await sql`update ai_replies set error = ${`Waiting for a person to check: ${held}`} where id = ${row.id}`.catch(() => undefined);
     if (row && sendNow && !held) {
       const sent = await sendReply(Number(row.id), { subject, body }, "AI (automatic)");

@@ -66,7 +66,7 @@ export async function sendCheckIns({ max = 3 } = {}): Promise<{ drafted: number;
   if (!sql) return { ...none, waiting: "The database isn't connected." };
 
   const since = await followingSince();
-  const soonest = Math.min(settings.firstDays, settings.secondDays);
+  const soonest = settings.firstDays;
   const oldest = Math.max(since, Date.now() - (Math.max(settings.firstDays, settings.secondDays) + LATE_DAYS) * 86400_000);
   // Everyone we last wrote to a while ago, minus everyone the AI must leave to the team (or alone).
   const candidates = await sql`
@@ -200,7 +200,7 @@ Write the follow-up now.`;
       let sent = false;
       if (channel === "text") {
         const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai, error) values (${key}, ${e164}, 'out', ${body}, 'draft', true, ${held ? `held: ${held}` : null}) returning id`;
-        if (!held && autoText) sent = (await sendText({ customerKey: key, phone: e164!, body, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) })).ok;
+        if (!held && autoText) sent = (await sendText({ customerKey: key, phone: e164!, body, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id), kind: "followup" })).ok;
       } else {
         const last = [...history].reverse().find((m) => emailOf(m.from) !== email);
         const subject = last ? (/^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`) : `Your inquiry at ${dealership.name}`;

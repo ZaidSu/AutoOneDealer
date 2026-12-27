@@ -16,7 +16,7 @@ const errors: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  if (await getStaffSession()) redirect("/home");
+  if (await getStaffSession()) redirect("/dashboard");
   const params = await searchParams;
   const open = openLoginEnabled();
   // "Session ended" isn't worth showing on a fresh visit to an open login.

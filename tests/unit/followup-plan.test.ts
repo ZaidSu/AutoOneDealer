@@ -10,11 +10,11 @@ const DAY = 86400_000;
 const NOW = 100 * DAY;
 const base = { lastInAt: null as number | null, done: [] as number[], since: 0, now: NOW, firstDays: 1, secondDays: 3 };
 
-test("first follow-up a day after silence, second three days later, never a third", () => {
+test("one follow-up a day after silence, never a second", () => {
   assert.equal(followupDue({ ...base, lastOutAt: NOW - 0.5 * DAY }), null);
   assert.equal(followupDue({ ...base, lastOutAt: NOW - 1.1 * DAY }), 1);
   assert.equal(followupDue({ ...base, lastOutAt: NOW - 2 * DAY, done: [NOW - 2 * DAY] }), null);
-  assert.equal(followupDue({ ...base, lastOutAt: NOW - 3.1 * DAY, done: [NOW - 3.1 * DAY] }), 2);
+  assert.equal(followupDue({ ...base, lastOutAt: NOW - 3.1 * DAY, done: [NOW - 3.1 * DAY] }), null);
   assert.equal(followupDue({ ...base, lastOutAt: NOW - 3.1 * DAY, done: [NOW - 9 * DAY, NOW - 6 * DAY] }), null);
 });
 
@@ -51,4 +51,13 @@ test("'we can work with that' about a car or a day goes out; about money it wait
   assert.ok(riskyPromise("We can work with that.", "I have bad credit"));
   assert.ok(riskyPromise("We can work with that.", "I only have $1000"));
   assert.ok(riskyPromise("Sure, we can work with that.", "can you do 300 a month?"));
+});
+
+test("one follow-up in total, whether or not they ever wrote back", () => {
+  const chatted = { ...base, lastInAt: NOW - 4 * DAY, lastOutAt: NOW - 3 * DAY };
+  assert.equal(followupDue({ ...chatted, done: [] }), 1);
+  assert.equal(followupDue({ ...chatted, done: [NOW - 2 * DAY] }), null);
+  const silent = { ...base, lastInAt: null, lastOutAt: NOW - 4 * DAY };
+  assert.equal(followupDue({ ...silent, done: [] }), 1);
+  assert.equal(followupDue({ ...silent, done: [NOW - 3.5 * DAY] }), null);
 });

@@ -25,6 +25,7 @@ import { cleanDays, cleanFollowupMessage, FOLLOWUP_WINDOW_DAYS, followupState, r
 import { sendSms, tenDigits, toE164, twilioConfigured } from "./twilio";
 import { isTollFree } from "@/lib/parsers/contact";
 import { blockedMessage, blockingFailure, isNumberProblem, type FailedText } from "./block-rules";
+import { alsoAskedNote, autoTextAllowed, type AutoKind } from "./double-text";
 
 export type TextMessage = {
   id: number; customerKey: string | null; phone: string; direction: "in" | "out"; body: string;
@@ -119,7 +120,8 @@ export async function textCounts(since: Date): Promise<{ sent: number; waiting: 
   const sql = await readyDb();
   if (!sql) return { sent: 0, waiting: 0 };
   const [row] = await sql`select count(*) filter (where direction = 'out' and status in ('sent', 'delivered', 'queued') and sent_at >= ${since})::int as sent,
-    count(*) filter (where status = 'draft')::int as waiting from sms_messages`;
+    count(*) filter (where status = 'draft')::int as waiting from sms_messages
+    where status = 'draft' or sent_at >= ${since}`; // not the whole table: this runs on every Dashboard load
   return { sent: row.sent, waiting: row.waiting };
 }
 
@@ -146,8 +148,18 @@ function statusUrl(): string | undefined {
   return base ? `${base.replace(/\/$/, "")}/api/sms/status` : undefined;
 }
 
-/** Sends a text (or an approved draft). The first text ever to a number says how to opt out. */
-export async function sendText(opts: { customerKey: string | null; phone: string; body: string; sentBy: string; ai?: boolean; draftId?: number }):
+/** How many texts we sent this person since they last wrote to us (the number, or the same customer on another number). */
+async function sentSinceTheyWrote(sql: NonNullable<Awaited<ReturnType<typeof readyDb>>>, e164: string, key: string | null): Promise<number> {
+  const who = () => (key ? sql`(phone = ${e164} or customer_key = ${key})` : sql`phone = ${e164}`);
+  const [r] = await sql`select count(*)::int as n from sms_messages
+    where direction = 'out' and status in ('sent', 'delivered', 'queued') and ${who()}
+      and coalesce(sent_at, created_at) > coalesce((select max(coalesce(sent_at, created_at)) from sms_messages where direction = 'in' and ${who()}), 'epoch'::timestamptz)`;
+  return Number(r?.n ?? 0);
+}
+
+/** Sends a text (or an approved draft). The first text ever to a number says how to opt out.
+ *  `kind` marks a text the AI sends by itself: it is checked against the no-double-texting rule (see double-text.ts). */
+export async function sendText(opts: { customerKey: string | null; phone: string; body: string; sentBy: string; ai?: boolean; draftId?: number; kind?: AutoKind }):
   Promise<{ ok: true; message: TextMessage } | { ok: false; error: string }> {
   const sql = await readyDb();
   if (!sql) return { ok: false, error: "The database isn't connected." };
@@ -157,6 +169,16 @@ export async function sendText(opts: { customerKey: string | null; phone: string
   if (await isOptedOut(e164)) return { ok: false, error: "This customer replied STOP. They can't be texted unless they reply START." };
   const blocked = await textBlock(e164);
   if (blocked) return { ok: false, error: blocked.message };
+  // The AI never double texts: this is the last check before a text it sends by itself goes out, whatever started it.
+  // (A person clicking Send is their own decision, so this only applies to "AI (automatic)".)
+  if (opts.kind && opts.sentBy === "AI (automatic)") {
+    const verdict = autoTextAllowed(opts.kind, await sentSinceTheyWrote(sql, e164, opts.customerKey));
+    if (!verdict.ok) {
+      if (opts.draftId) await sql`update sms_messages set status = 'discarded', error = ${`Not sent: ${verdict.why}`} where id = ${opts.draftId} and status = 'draft'`;
+      if (opts.customerKey) await logActivity(opts.customerKey, "note", `AI text not sent: ${verdict.why}.`, null).catch(() => undefined);
+      return { ok: false, error: `Not sent: ${verdict.why}.` };
+    }
+  }
   let body = plainPunctuation(opts.body.trim()).slice(0, 1200); // plain quotes and dashes keep a text at 160 characters per segment instead of 70
   if (body.length < 2) return { ok: false, error: "Write a message first." };
   if (/\bfile:\/\/|\b[a-z]:\\(?:users|documents)/i.test(body)) return { ok: false, error: "That link points to a file on your own computer, so the customer can't open it. Paste a web link instead (for a Carfax, use the link from carfax.com)." };
@@ -326,7 +348,7 @@ Write the dealership's next text.`;
   const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai) values (${customerKey}, ${e164}, 'out', ${reply}, 'draft', true) returning id`;
   // Everything they wrote since our last text (they often send two or three in a row).
   const asked = thread.slice(thread.map((m) => m.direction).lastIndexOf("out") + 1).map((m) => m.body).join("\n");
-  const risk = riskyPromise(reply, asked) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
+  const risk = riskyPromise(reply, asked, { financeHandoff: true }) ?? (guarded.leaked ? "contained the AI's own notes, which were cut out" : null);
   if (risk) {
     trace("sms", `AI reply held for the team (${risk})`);
     await sql`update sms_messages set error = ${`held: ${risk}`} where id = ${Number(draft.id)}`.catch(() => undefined);
@@ -342,7 +364,7 @@ Write the dealership's next text.`;
       const [newer] = await sql`select 1 from sms_messages where phone = ${e164} and direction = 'in' and created_at > (select created_at from sms_messages where id = ${Number(draft.id)}) limit 1`;
       if (still?.status !== "draft" || newer) return "skipped";
     }
-    const sent = await sendText({ customerKey, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
+    const sent = await sendText({ customerKey, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id), kind: "reply" });
     trace("sms", `AI reply ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
     return sent.ok ? "sent" : "drafted";
   }
@@ -420,9 +442,19 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
     if (/carcode/i.test(`${lead.type ?? ""} ${lead.view_url ?? ""}`)) { await done(); out.skipped++; continue; }
     const key = (lead.customer_key as string | null) ?? (await customerForPhone(e164));
     const [paused] = key ? await sql`select 1 from customers where key = ${key} and ai_paused` : [];
-    // Someone we've already texted (or who texted us) is in a conversation, so no cold first text.
-    const [talked] = await sql`select 1 from sms_messages where phone = ${e164} and status not in ('discarded', 'failed') limit 1`;
-    if (paused || talked) { await done(); out.skipped++; continue; }
+    // Someone we've already texted (or who texted us) is in a conversation, so no cold first text. "Someone" is the PERSON, not
+    // just the number: a shopper who asks about a second car, maybe from another phone or site, is the same customer (found by
+    // their customer record or email), and must not get a second first text.
+    const email = String(lead.email ?? "").trim().toLowerCase();
+    const [talked] = await sql`select 1 from sms_messages sm where sm.status not in ('discarded', 'failed') and (
+        sm.phone = ${e164} ${key ? sql`or sm.customer_key = ${key}` : sql``}
+        ${email ? sql`or sm.customer_key in (select key from customers where lower(email) = ${email})` : sql``}) limit 1`;
+    if (paused || talked) {
+      await done();
+      out.skipped++;
+      if (talked && key) await logActivity(key, "note", alsoAskedNote(lead.vehicle as string | null, lead.provider as string | null), null).catch(() => undefined);
+      continue;
+    }
     // One failed text is enough: a number that couldn't be reached is never tried again.
     const blocked = await textBlock(e164);
     if (blocked) {
@@ -431,6 +463,9 @@ export async function textNewLeads({ max = 3 } = {}): Promise<{ drafted: number;
       if (key) await logActivity(key, "note", `No text to this new lead: ${blocked.message}`, null).catch(() => undefined);
       continue;
     }
+    // Claim this lead first, so two checks running at the same moment can't both text it. (Given back below if the AI fails.)
+    const [claimed] = await sql`update leads set sms_handled = true where message_id = ${lead.message_id} and not sms_handled returning message_id`;
+    if (!claimed) continue;
     const firstName = String(lead.name ?? "").trim().split(/\s+/)[0] || null;
     const system = `You write the first text to someone who just sent ${dealership.name}, a used car dealership in the Dallas area, an inquiry about a car. Write like a friendly salesperson texting:
 - 1 to 2 short sentences, under 240 characters. No markdown, no lists, no emojis. Use their first name if you have it and name the car they asked about if you have it.
@@ -454,6 +489,7 @@ Write the first text.`;
       held = riskyPromise(reply, String(lead.comments ?? "")) ?? (g.leaked ? "contained the AI's own notes, which were cut out" : null);
     } catch (error) {
       console.error("[autodash:sms] couldn't write a first text to a lead:", error instanceof Error ? error.message : error);
+      await sql`update leads set sms_handled = false where message_id = ${lead.message_id}`.catch(() => undefined);
       break; // tried again on the next check; the lead isn't marked
     }
     await done();
@@ -462,7 +498,7 @@ Write the first text.`;
     if (key) await logActivity(key, "text", held ? `AI wrote a first text, waiting for a person to check (${held})` : "AI wrote a first text to this new lead", null).catch(() => undefined);
     if (key && !held && autoText) await (await import("@/lib/pipeline/store")).autoNote(key, "note", `Texted them first: "${reply.slice(0, 90)}${reply.length > 90 ? "…" : ""}"`, "AI");
     if (autoText && !held) {
-      const sent = await sendText({ customerKey: key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
+      const sent = await sendText({ customerKey: key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id), kind: "first" });
       trace("sms", `new-lead text ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
       if (sent.ok) out.sent++; else out.drafted++;
     } else out.drafted++;
@@ -556,7 +592,7 @@ Write the check-in text and review request.`;
     const [draft] = await sql`insert into sms_messages (customer_key, phone, direction, body, status, ai) values (${customer.key}, ${e164}, 'out', ${reply}, 'draft', true) returning id`;
     await claim(custom ? "Purchase follow-up text queued (your own message)" : "AI wrote a purchase follow-up text");
     if (autoText) {
-      const sent = await sendText({ customerKey: customer.key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id) });
+      const sent = await sendText({ customerKey: customer.key, phone: e164, body: reply, sentBy: "AI (automatic)", ai: true, draftId: Number(draft.id), kind: "purchase" });
       trace("sms", `purchase follow-up ${sent.ok ? "sent" : `left as draft: ${sent.error}`}`);
       if (sent.ok) await (await import("@/lib/pipeline/store")).autoNote(customer.key, "followed_up", "Texted to ask how the car is doing, and for a Google review", "AI");
       if (sent.ok) out.sent++; else out.drafted++;

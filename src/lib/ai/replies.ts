@@ -191,7 +191,8 @@ export async function replyCounts(since: Date): Promise<{ waiting: number; sent:
   const sql = await readyDb();
   if (!sql) return { waiting: 0, sent: 0 };
   const [row] = await sql`select count(*) filter (where status = 'draft')::int as waiting,
-    count(*) filter (where status = 'sent' and sent_at >= ${since})::int as sent from ai_replies`;
+    count(*) filter (where status = 'sent' and sent_at >= ${since})::int as sent from ai_replies
+    where status = 'draft' or sent_at >= ${since}`; // not the whole table: this runs on every Dashboard load
   return { waiting: row.waiting, sent: row.sent };
 }
 
@@ -244,7 +245,7 @@ export async function discardReply(id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
-export type LeadOutcome = { leadId: string; name: string | null; email: string | null; vehicle: string | null; provider: string | null;
+export type LeadOutcome = { leadId: string; customerKey: string | null; name: string | null; email: string | null; vehicle: string | null; provider: string | null;
   receivedAt: number; outcome: "drafted" | "sent" | "skipped" | "discarded" | "waiting" | "no_email"; reason: string };
 
 /** Every lead from the last 2 days (since the AI start day) and what the AI did with it, in plain words. */
@@ -253,16 +254,16 @@ export async function recentLeadOutcomes(): Promise<LeadOutcome[]> {
   if (!sql) return [];
   const since = new Date(Math.max(aiStartDate().getTime(), Date.now() - 2 * 86400_000));
   const rows = await sql`
-    select l.message_id, l.name, l.email, l.vehicle, l.provider, l.received_at, r.status as reply_status, r.error as reply_error, r.sent_by
+    select l.message_id, l.customer_key, l.name, l.email, l.vehicle, l.provider, l.received_at, r.status as reply_status, r.error as reply_error, r.sent_by
     from leads l left join ai_replies r on r.lead_id = l.message_id
-    where not l.ignored and l.received_at >= ${since}
+    where not l.ignored and l.received_at >= ${since} and coalesce(l.email, '') <> '' -- no email address: nothing to email, so not listed here
     order by l.received_at desc limit 40`;
   const hours = await aiHoursOpen();
   const hoursText = await aiHoursText();
   const opening = await aiNextOpening();
   const configured = aiConfigured();
   return rows.map((r) => {
-    const base = { leadId: r.message_id, name: r.name, email: r.email, vehicle: r.vehicle, provider: r.provider, receivedAt: new Date(r.received_at).getTime() };
+    const base = { leadId: r.message_id, customerKey: (r.customer_key as string | null) ?? null, name: r.name, email: r.email, vehicle: r.vehicle, provider: r.provider, receivedAt: new Date(r.received_at).getTime() };
     if (r.reply_status === "draft") return { ...base, outcome: "drafted" as const, reason: "Reply written, waiting for you above" };
     if (r.reply_status === "sent" || r.reply_status === "sending") return { ...base, outcome: "sent" as const, reason: `Reply sent${r.sent_by ? ` by ${r.sent_by}` : ""}` };
     if (r.reply_status === "skipped") return { ...base, outcome: "skipped" as const, reason: r.reply_error ?? "Skipped" };

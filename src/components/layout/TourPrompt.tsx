@@ -1,5 +1,5 @@
 "use client";
-// On Home, for someone who hasn't taken the tour yet on this computer: a small card offering it.
+// On the Dashboard, for someone who hasn't taken the tour yet on this computer: a small card offering it.
 import { useEffect, useState } from "react";
 import { TOUR_DONE_KEY } from "@/lib/tour";
 import { startTour } from "./Tour";

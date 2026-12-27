@@ -17,7 +17,6 @@ type NavEntry = NavItem | NavGroup;
 // The sidebar: plain words, a few quiet headings, always visible. The less-used pages are tucked under "Other".
 type NavHeading = { heading: string };
 const NAV: (NavEntry | NavHeading)[] = [
-  { href: "/home", label: "Home", icon: "home", tone: "#f59f00" },
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", tone: "#4c6ef5" },
   { href: "/pipeline", label: "Customer Board", icon: "board", tone: "#7048e8" },
   { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
@@ -153,7 +152,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
 function Brand({ dealershipName }: { dealershipName: string }) {
   return (
-    <Link href="/home" className="flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-white hover:bg-white/10">
+    <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-white hover:bg-white/10">
       <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md bg-signal text-[15px] font-bold leading-none">A</span>
       <span className="text-[17px] font-semibold leading-none">AutoDash</span>
       <span className="hidden truncate text-sm text-[#bdbcbb] md:inline">{dealershipName}</span>

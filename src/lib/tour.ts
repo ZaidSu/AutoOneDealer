@@ -1,4 +1,4 @@
-// The guided tour of AutoDash. It opens the three pages people use most (Home, To do, Dashboard) and shows the important parts
+// The guided tour of AutoDash. It opens the three pages people use most (Dashboard, Customer Board, Inventory) and shows the important parts
 // of each, then points out where the other main things are in the menu. Each stop points at the item with data-tour="<target>"
 // (menu links use their address, like "/pipeline"). Pure, so it is unit tested against the pages and the menu.
 
@@ -10,16 +10,13 @@ export type TourStop = {
 };
 
 export const TOUR: TourStop[] = [
-  { target: null, title: "Welcome to AutoDash", body: "This tour opens the pages you'll use most (Home, Dashboard, Customer Board and Inventory) and then shows where everything else is. About 3 minutes. Use Next and Back, or the arrow keys." },
-
-  // Home
-  { page: "/home", target: "home-figures", title: "Home: start your day here", body: "Home opens every time you sign in. These numbers cover everything since 6 PM yesterday: how many people the AI talked to, the texts and emails it sent, and how many replies are waiting for you to check (in red)." },
-  { page: "/home", target: "home-ai", title: "Who the AI talked to", body: "Every customer the AI texted or emailed, newest first. Click anyone to read the whole back and forth. Anyone with a reply waiting for you is at the top; Needs you shows only those." },
-  { page: "/home", target: "home-appts", title: "Upcoming appointments", body: "Who's coming in today and later this week, with their phone, the car they want and their salesperson." },
+  { target: null, title: "Welcome to AutoDash", body: "This tour opens the pages you'll use most (Dashboard, Customer Board and Inventory) and then shows where everything else is. About 3 minutes. Use Next and Back, or the arrow keys." },
 
   // Dashboard
-  { page: "/dashboard", target: "dash-stats", title: "Dashboard: the numbers", body: "New leads, credit applications, today's appointments and the AI's replies, since last night. Click any number to see the list behind it." },
+  { page: "/dashboard", target: "dash-stats", title: "Dashboard: start your day here", body: "The Dashboard opens every time you sign in. New leads, credit applications, today's appointments and the AI's replies, since last night. Click any number to see the list behind it." },
   { page: "/dashboard", target: "dash-todo", title: "Who to reach out to", body: "The first few customers waiting on someone (urgent first), with a Call button. Customer Board opens the whole board." },
+  { page: "/dashboard", target: "dash-ai", title: "Who the AI talked to", body: "Every customer the AI texted or emailed since 6 PM yesterday, newest first. Click anyone to read the whole back and forth. Anyone with a reply waiting for you is at the top; Needs you shows only those." },
+  { page: "/dashboard", target: "dash-appts", title: "Upcoming appointments", body: "Who's coming in today and later this week, with their phone, the car they want and their salesperson." },
   { page: "/dashboard", target: "dash-overnight", title: "Since last night", body: "Every new lead and credit application that came in overnight, with where it came from and how to reach them." },
 
   // Pipeline
@@ -41,9 +38,9 @@ export const TOUR: TourStop[] = [
   { target: "/follow-ups", inMenu: true, title: "AI Follow-Ups", body: "What is scheduled and what already happened: the check-in texts the AI sends after a sale, and follow-ups your team set." },
   { target: "group-more", inMenu: true, title: "Teach the AI", body: "Under Other: Train your AI (how it talks and what to say) and Dealership info (hours, address, holidays, links). The AI follows changes right away." },
   { target: "search", title: "Find a customer", body: "Search anyone by name, phone, email or car. Press Ctrl and K together to open it from anywhere." },
-  { page: "/home", target: "tour", title: "That's it", body: "Start each day on Home, then work the Customer Board: urgent first, then follow-ups. To see this again, click Tour at the top, or your initial and then Take the tour." },
+  { page: "/dashboard", target: "tour", title: "That's it", body: "Start each day on the Dashboard, then work the Customer Board: urgent first, then follow-ups. To see this again, click Tour at the top, or your initial and then Take the tour." },
 ];
 
 export const TOUR_DONE_KEY = "autodash:tour-done";
-/** Fired on window to start the tour from anywhere (the account menu, the Home page). */
+/** Fired on window to start the tour from anywhere (the account menu, the Dashboard). */
 export const TOUR_EVENT = "autodash:tour";

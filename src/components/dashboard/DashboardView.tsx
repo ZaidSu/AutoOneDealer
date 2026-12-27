@@ -6,6 +6,9 @@ import Link from "next/link";
 import Badge from "@/components/leads/Badge";
 import DbNotice from "@/components/ui/DbNotice";
 import PageLoading from "@/components/ui/PageLoading";
+import TourPrompt from "@/components/layout/TourPrompt";
+import { AiContacted, UpcomingAppointments, type TodayAppointment } from "@/components/today/TodayView";
+import type { TodayConversation } from "@/lib/today";
 import { useLive } from "@/lib/client/live";
 import type { PipelineCard } from "@/lib/pipeline/rules";
 import type { Lead } from "@/lib/gmail";
@@ -17,6 +20,7 @@ type Data = {
   problems: string[]; since: number; counts: { leads: number; applications: number } | null; latest: Lead[];
   replies?: { gmailId: string; customerKey: string | null; name: string | null; email: string; subject: string; body: string; at: number }[];
   pipeline?: { urgent: number; followUp: number; top: (PipelineCard & { repName: string | null })[] } | null;
+  today?: { conversations: TodayConversation[]; totals: { aiTexts: number; aiEmails: number; waiting: number; people: number }; week: TodayAppointment[] } | null;
   appointmentsToday: Appt[] | null; ai: { enabled: boolean; emails: number; waiting?: number; texts: number };
 };
 
@@ -39,6 +43,7 @@ export default function DashboardView() {
 
   return (
     <div className="max-w-6xl">
+      <TourPrompt />
       <DateHeader tz={tz} line={`${data.greeting}, ${data.firstName}. Here's everything since ${time.format(data.since)} yesterday.`} />
 
       {problems.length > 0 && (
@@ -98,42 +103,14 @@ export default function DashboardView() {
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-        <section aria-labelledby="today-appts" className="panel">
-          <div className="panel-head">
-            <h2 id="today-appts">Today&apos;s appointments</h2>
-            <Link href="/appointments" className="panel-link">Calendar</Link>
-          </div>
-          {appts.length === 0 ? (
-            <p className="px-5 pt-1 pb-5 text-muted">Nothing booked for today. <Link href="/appointments" className="font-semibold text-ink underline">Book one</Link></p>
-          ) : (
-            <ul className="px-2 pb-2">
-              {appts.map((a) => {
-                const past = a.status !== "scheduled" || a.startsAt < Date.now() - 30 * 60_000;
-                return (
-                  <li key={a.id} className={`flex gap-4 rounded-lg px-3 py-3 ${a.id === nextId ? "bg-paper" : ""} ${past ? "opacity-55" : ""}`}>
-                    <p className="w-[4.5rem] shrink-0 font-condensed text-xl font-semibold tabular-nums leading-6">{time.format(a.startsAt)}</p>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold">
-                        {a.customerName}
-                        {a.id === nextId && <span className="ml-2 rounded-full bg-signal px-2 py-0.5 align-middle text-xs font-semibold text-white">Up next</span>}
-                        {a.status === "showed" && <span className="ml-2 text-sm font-medium text-go">Showed up</span>}
-                        {a.status === "no_show" && <span className="ml-2 text-sm font-medium text-signal">No-show</span>}
-                      </p>
-                      <p className="truncate text-sm text-muted">{a.vehicle ?? "Car not noted"}</p>
-                      <p className="text-sm text-muted">
-                        {a.phone && <a href={`tel:${a.phone}`} className="hover:text-ink hover:underline">{formatPhone(a.phone)}</a>}
-                        {a.phone && a.repName && <span className="mx-1.5 text-faint">/</span>}
-                        {a.repName && <span>with {a.repName}</span>}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      {data.today && (
+        <div className="mb-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <AiContacted now={Date.now()} me={data.firstName} conversations={data.today.conversations} totals={data.today.totals} />
+          <UpcomingAppointments now={Date.now()} appointments={data.today.week} />
+        </div>
+      )}
 
+      <div className="grid gap-6">
         <section data-tour="dash-overnight" aria-labelledby="overnight" className="panel">
           <div className="panel-head">
             <h2 id="overnight">Since last night</h2>

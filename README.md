@@ -105,7 +105,9 @@ when nobody has AutoDash open. Set `CRON_SECRET` in Vercel to a long random stri
 `https://auto-one-dealer.vercel.app/api/cron/tick?key=<CRON_SECRET>` every 5 minutes.
 
 ### Follow-ups when a customer goes quiet (AI > Automations)
-- At most **two** per customer, ever: about 1 day after our last message, then about 3 days after that (both changeable). Then the AI leaves them alone.
+- **No double texting.** A customer who stays quiet gets **two texts in total**: the first text and ONE follow-up (about 1 day later, changeable). Then the AI leaves them alone.
+  A second inquiry from the same person (another car, another site, even another phone number with the same email) is NOT texted again; it only adds a note to their page.
+  The last check is in `sendText` (`kind: first | followup | reply | purchase`, rules in `src/lib/sms/double-text.ts`): a text the AI sends by itself is refused when it would be a second text in a row. Answers to a customer who wrote are never blocked.
 - It stays out if the team wrote or called, or the customer asked for a person, booked a visit, bought, said no, replied STOP or unsubscribe, or the text/email failed.
 - Code: `src/lib/ai/checkins.ts`, rules in `followup-plan.ts`, table `ai_followups` (`n = 0` means "leave them alone").
 - **One failed text and AutoDash stops texting that number** (`src/lib/sms/block-rules.ts`). If they text first, it turns back on.
@@ -132,7 +134,8 @@ Everything the AI writes passes two checks before a customer can see it, even wi
 - `riskyPromise` in `src/lib/ai/status-rules.ts` holds replies that promise what only a person can: holds, approvals,
   "we work with all types of credit", application status, set times for the team, mechanics/off-lot, warranties, best
   price, payoffs, condition claims, a "yes" to a title question, paperwork lists. Held drafts show the reason.
-- Reactions ("Liked …") and texts with no words (pictures) get no AI reply. Texts we start (first texts, check-ins) only
+- Financing talk (pre-approval, down payment, payments, credit) is handed to a sales rep: the AI says a rep will reach out (never when), doesn't answer numbers and doesn't ask them to come "finalize". A reply that doesn't hand it off is held for a person (`riskyPromise` with `financeHandoff`).
+- Reactions ("Liked …") and texts with no words (pictures, shown as "(Sent a picture or file)") get no AI reply. Texts we start (first texts, check-ins) only
   go out 8 AM to 9 PM Dallas time. Numbers whose area code starts with 0 or 1 are treated as mistyped and never texted.
 
 ## Billing
@@ -160,10 +163,11 @@ included, past bills, and documents. The owner pays by card on Stripe's own page
 
 ## Features
 
-- **Home = "What's happening today"** (`/home`, the first page after sign-in, `src/lib/today.ts`): everyone the AI
-  texted or emailed since 6 PM yesterday (Dallas time), with "Needs you" for replies held for a person; click a
-  person to read and answer the texts and see the emails. Upcoming appointments for 7 days with the salesperson as a
-  label. Visits the AI books also text the alert phones (Dealership info).
+- **Dashboard** (`/dashboard`, the first page after sign-in; the old Home page was merged into it, `/home` redirects here;
+  data from `/api/dashboard`, `src/lib/today.ts`): the numbers since last night, who to reach out to, everyone the AI
+  texted or emailed since 6 PM yesterday (Dallas time) with "Needs you" for replies held for a person (click a person to
+  read and answer the texts and see the emails), upcoming appointments for 7 days with the salesperson as a label, and
+  every new lead overnight. Visits the AI books also text the alert phones (Dealership info).
 - **Inventory → Allocations** (`/allocations`, table `allocations`, `src/lib/allocations/`): a board like the
   manager's Asana project. Columns Customers / Pending requests / In progress / Completed; each request has a
   priority, vehicle category, units, start and due dates, an assignee (salesperson) and notes. Board (drag and
