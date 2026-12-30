@@ -5,6 +5,7 @@ import { dayText, dollars } from "@/lib/bhph/money";
 import { requirePortal } from "@/lib/bhph/portal-session";
 import PortalFrame from "../PortalFrame";
 import Switcher from "../Switcher";
+import CopyButton from "./CopyButton";
 import PayOnline from "./PayOnline";
 
 export const metadata = { title: "Payments" };
@@ -42,9 +43,20 @@ export default async function PortalPayments({ searchParams }: { searchParams: P
       )}
       <h2 className="section-title mb-2 mt-6">{squareConfigured() ? "Other ways to pay" : "Ways to pay"}</h2>
       {methods.length === 0 ? <p className="f-card p-5 text-[var(--f-muted)]">Ask the dealership how to pay.</p> : (
-        <div className="space-y-3">{methods.map((m) => (
-          <div key={m.name} className="f-card flex items-center gap-4 p-5"><span className="grid size-11 place-items-center rounded-xl bg-[#f2f4f7] text-[#344054]"><Icon name="payments" className="size-5" /></span><div><p className="font-semibold">{m.name}</p><p className="text-sm text-[var(--f-muted)]">{m.how}</p></div></div>
-        ))}</div>
+        <div className="space-y-3">
+          {zelle && (
+            <div className="f-card p-5">
+              <div className="flex items-center gap-4"><span className="grid size-11 place-items-center rounded-xl bg-[#f2f4f7] text-[#344054]"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold">Zelle</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {zelle}</p></div><CopyButton text={zelle} label="Copy email" /></div>
+              <p className="mt-3 text-[13px] text-[var(--f-muted)]">Tap Copy email, then open your bank app, choose Zelle, paste it, and put {acct.accountNo} in the note.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[["Chase", "https://www.chase.com"], ["Wells Fargo", "https://www.wellsfargo.com"], ["Bank of America", "https://www.bankofamerica.com"], ["Capital One", "https://www.capitalone.com"]].map(([n, u]) => <a key={n} href={u} target="_blank" rel="noopener noreferrer" className="btn btn-sm">Open {n}</a>)}
+              </div>
+            </div>
+          )}
+          {cash && (
+            <div className="f-card flex items-center gap-4 p-5"><span className="grid size-11 place-items-center rounded-xl bg-[#f2f4f7] text-[#344054]"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold">Cash App</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {cash}</p></div><a className="btn btn-sm btn-primary shrink-0" href={`https://cash.app/${cash.startsWith("$") ? cash : "$" + cash}`} target="_blank" rel="noopener noreferrer">Open Cash App</a></div>
+          )}
+        </div>
       )}
       <div className="mt-5 rounded-xl bg-[var(--f-blue-soft)] p-4 text-sm text-[#1d4ed8]">
         <p className="font-semibold">Put {acct.accountNo} in the note.</p>

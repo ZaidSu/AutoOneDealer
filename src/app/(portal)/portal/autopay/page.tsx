@@ -10,9 +10,9 @@ import AutopayClient from "./AutopayClient";
 export const metadata = { title: "Autopay" };
 export const dynamic = "force-dynamic";
 
-export default async function PortalAutopay({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
+export default async function PortalAutopay({ searchParams }: { searchParams: Promise<{ a?: string; first?: string }> }) {
   const { base, accounts } = await requirePortal();
-  const { a } = await searchParams;
+  const { a, first } = await searchParams;
   const acct = accounts.find((x) => x.id === a) ?? accounts[0];
   if (!acct) return <PortalFrame active=""><p className="mt-6 text-[var(--f-muted)]">No accounts found.</p></PortalFrame>;
   const on = autopayConfigured();
@@ -21,6 +21,7 @@ export default async function PortalAutopay({ searchParams }: { searchParams: Pr
   const open = acct.state === "active" || acct.state === "on_hold";
   return (
     <PortalFrame active="">
+      {first === "1" && on && !cur && <p className="mb-3 rounded-xl bg-[var(--f-blue-soft)] px-4 py-3 text-sm font-medium text-[#1d4ed8]">Welcome! Last step: add the card you want us to charge for your payments.</p>}
       <h1 className="mb-4 text-[1.6rem] font-semibold tracking-tight">Autopay</h1>
       <Switcher accounts={accounts} current={acct.id} href={`${base}/autopay`} />
       {!on || !open ? (
@@ -31,6 +32,7 @@ export default async function PortalAutopay({ searchParams }: { searchParams: Pr
           <AutopayClient loanId={acct.id} cfg={{ appId: process.env.SQUARE_APPLICATION_ID ?? "", locationId: process.env.SQUARE_LOCATION_ID ?? "", sandbox: process.env.SQUARE_ENV === "sandbox" }} current={cur ? { main: cur.mainLabel, backup: cur.backupLabel } : null} consent={consentText({ paymentCents: acct.paymentCents, feeCents: fee, label: "my card" })} />
         </>
       )}
+      {first === "1" && on && !cur && <p className="mt-5 text-center"><a className="text-sm font-medium text-[var(--f-muted)] underline" href={`${base}/?skip=1&a=${acct.id}`}>Skip for now</a></p>}
     </PortalFrame>
   );
 }
