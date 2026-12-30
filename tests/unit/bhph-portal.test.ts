@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hashPassword, hashToken, isPortalHost, normalizePhone, passwordProblem, portalRewritePath, verifyPassword } from "../../src/lib/bhph/portal-core.ts";
+import { cleanResetCode, hashPassword, hashResetCode, hashToken, newResetCode, resetCodeText, isPortalHost, normalizePhone, passwordProblem, portalRewritePath, verifyPassword } from "../../src/lib/bhph/portal-core.ts";
 
 test("phone numbers are normalized to 10 digits", () => {
   assert.equal(normalizePhone("(214) 555-0100"), "2145550100");
@@ -36,4 +36,18 @@ test("portal host and path rewriting", () => {
   assert.equal(portalRewritePath("/finance"), "/portal/finance");
   assert.equal(portalRewritePath("/portal/history"), null);
   assert.equal(portalRewritePath("/_next/static/x.js"), null);
+});
+
+test("reset codes: 6 digits, typed any way, hashed with the phone number", () => {
+  for (let i = 0; i < 200; i++) assert.match(newResetCode(), /^\d{6}$/);
+  assert.equal(cleanResetCode("042 917"), "042917");
+  assert.equal(cleanResetCode("04-29-17"), "042917");
+  assert.equal(cleanResetCode("12345"), null);
+  assert.equal(cleanResetCode("1234567"), null);
+  assert.equal(cleanResetCode("abcdef"), null);
+  assert.equal(hashResetCode("2145550100", "042917").length, 64);
+  assert.notEqual(hashResetCode("2145550100", "042917"), hashResetCode("2145550101", "042917"), "same code, different phone, different hash");
+  assert.ok(!hashResetCode("2145550100", "042917").includes("042917"));
+  assert.match(resetCodeText("042917"), /042917/);
+  assert.ok(resetCodeText("042917").length < 160, "fits in one text");
 });

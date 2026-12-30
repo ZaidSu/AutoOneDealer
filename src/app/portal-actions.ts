@@ -4,6 +4,7 @@ import { can } from "@/lib/auth/access";
 import { getStaffSession } from "@/lib/auth/session";
 import { PORTAL_HOST } from "@/lib/portal-host";
 import { clearPortalSession, getPortalPhone, portalBase, setPortalSession } from "@/lib/bhph/portal-session";
+import { sendResetCode } from "@/lib/bhph/portal-send";
 import * as portal from "@/lib/bhph/portal-store";
 
 export type PortalResult = { ok: true; message?: string; url?: string } | { ok: false; error: string };
@@ -32,7 +33,7 @@ export async function revokePortalAction(loanId: string): Promise<PortalResult> 
 export async function portalLoginAction(_prev: PortalResult | null, form: FormData): Promise<PortalResult> {
   const r = await portal.login(String(form.get("phone") ?? ""), String(form.get("password") ?? ""));
   if (!r.ok) return r;
-  await setPortalSession(r.phone);
+  await setPortalSession(r.phone, r.v);
   redirect((await portalBase()) || "/");
 }
 export async function portalActivateAction(token: string, _prev: PortalResult | null, form: FormData): Promise<PortalResult> {
@@ -40,7 +41,28 @@ export async function portalActivateAction(token: string, _prev: PortalResult | 
   if (pw !== String(form.get("again") ?? "")) return { ok: false, error: "The two passwords don't match." };
   const r = await portal.activate(token, pw);
   if (!r.ok) return r;
-  await setPortalSession(r.phone);
+  await setPortalSession(r.phone, r.v);
+  redirect((await portalBase()) || "/");
+}
+
+// Forgot password. The answer is the same whether or not the number has a sign-in, so nobody can use this to find out who is a customer.
+const CODE_SENT = "If that number has a sign-in, we just texted it a 6-digit code. It can take a minute.";
+export async function portalForgotAction(_prev: PortalResult | null, form: FormData): Promise<PortalResult> {
+  const s = await portal.startReset(String(form.get("phone") ?? ""));
+  if (!s.ok) return s.reason === "invalid" ? { ok: false, error: "Enter the 10-digit phone number you signed up with." } : { ok: true, message: CODE_SENT };
+  const sent = await sendResetCode(s.phone, s.code);
+  if (sent.status === "failed") {
+    await portal.cancelReset(s.phone); // so they can ask again right away
+    console.error("portal reset text failed:", sent.error);
+  }
+  return { ok: true, message: CODE_SENT };
+}
+export async function portalResetAction(_prev: PortalResult | null, form: FormData): Promise<PortalResult> {
+  const pw = String(form.get("password") ?? "");
+  if (pw !== String(form.get("again") ?? "")) return { ok: false, error: "The two passwords don't match." };
+  const r = await portal.finishReset(String(form.get("phone") ?? ""), String(form.get("code") ?? ""), pw);
+  if (!r.ok) return r;
+  await setPortalSession(r.phone, r.v);
   redirect((await portalBase()) || "/");
 }
 export async function portalLogoutAction() {
@@ -53,5 +75,7 @@ export async function portalChangePasswordAction(_prev: PortalResult | null, for
   const next = String(form.get("next") ?? "");
   if (next !== String(form.get("again") ?? "")) return { ok: false, error: "The two new passwords don't match." };
   const r = await portal.changePassword(phone, String(form.get("current") ?? ""), next);
-  return r.ok ? { ok: true, message: "Password changed." } : r;
+  if (!r.ok) return r;
+  await setPortalSession(phone, r.v); // this device stays signed in; every other one is signed out
+  return { ok: true, message: "Password changed. Other phones and computers were signed out." };
 }

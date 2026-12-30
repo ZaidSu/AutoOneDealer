@@ -1,7 +1,7 @@
 // Customer portal data: sign-ins, and a safe view of a customer's own financing accounts (never staff notes, promises or history).
 import { readyDb } from "@/lib/db";
 import { randomToken } from "@/lib/auth/crypto";
-import { hashPassword, hashToken, INVITE_DAYS, LOCK_MINUTES, MAX_FAILED, normalizePhone, passwordProblem, verifyPassword } from "./portal-core";
+import { cleanResetCode, hashPassword, hashResetCode, hashToken, INVITE_DAYS, LOCK_MINUTES, MAX_FAILED, newResetCode, normalizePhone, passwordProblem, RESET_GAP_SECONDS, RESET_MAX_TRIES, RESET_MINUTES, RESET_PER_HOUR, verifyPassword } from "./portal-core";
 import { scheduleRows, todayInTexas, type ScheduleRow } from "./loan-math";
 import { getLoanDetail, termsOf } from "./store";
 
@@ -47,23 +47,23 @@ export async function inviteInfo(token: string): Promise<{ phone: string } | nul
   return r ? { phone: r.phone as string } : null;
 }
 
-export async function activate(token: string, password: string): Promise<{ ok: true; phone: string } | { ok: false; error: string }> {
+export async function activate(token: string, password: string): Promise<{ ok: true; phone: string; v: number } | { ok: false; error: string }> {
   const bad = passwordProblem(password);
   if (bad) return { ok: false, error: bad };
   const sql = await readyDb();
   if (!sql) return { ok: false, error: "The portal isn't ready. Try again in a minute." };
   const [r] = await sql`update bhph_portal_users set password_hash = ${hashPassword(password)}, invite_hash = null, invite_expires = null, failed_logins = 0, locked_until = null, last_login = now()
-    where invite_hash = ${hashToken(token)} and invite_expires > now() returning phone`;
-  return r ? { ok: true, phone: r.phone as string } : { ok: false, error: "This link has expired or was already used. Ask the dealership for a new one." };
+    where invite_hash = ${hashToken(token)} and invite_expires > now() returning phone, pw_version`;
+  return r ? { ok: true, phone: r.phone as string, v: Number(r.pw_version) } : { ok: false, error: "This link has expired or was already used. Ask the dealership for a new one." };
 }
 
-export async function login(phoneRaw: string, password: string): Promise<{ ok: true; phone: string } | { ok: false; error: string }> {
+export async function login(phoneRaw: string, password: string): Promise<{ ok: true; phone: string; v: number } | { ok: false; error: string }> {
   const generic = { ok: false as const, error: "That phone number and password don't match." };
   const phone = normalizePhone(phoneRaw);
   const sql = await readyDb();
   if (!sql) return { ok: false, error: "The portal isn't ready. Try again in a minute." };
-  const [u] = phone ? await sql`select password_hash, failed_logins, locked_until > now() as locked from bhph_portal_users where phone = ${phone}` : [];
-  if (u?.locked) return { ok: false, error: `Too many tries. Wait ${LOCK_MINUTES} minutes and try again.` };
+  const [u] = phone ? await sql`select password_hash, pw_version, locked_until > now() as locked from bhph_portal_users where phone = ${phone}` : [];
+  if (u?.locked) return { ok: false, error: `Too many tries. Wait ${LOCK_MINUTES} minutes, or tap "Forgot password?" to set a new one.` };
   const ok = verifyPassword(password, (u?.password_hash as string) ?? null);
   if (!ok || !phone || !u) {
     if (u) await sql`update bhph_portal_users set
@@ -73,18 +73,19 @@ export async function login(phoneRaw: string, password: string): Promise<{ ok: t
     return generic;
   }
   await sql`update bhph_portal_users set failed_logins = 0, locked_until = null, last_login = now() where phone = ${phone}`;
-  return { ok: true, phone };
+  return { ok: true, phone, v: Number(u.pw_version) };
 }
 
-export async function changePassword(phone: string, current: string, next: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function changePassword(phone: string, current: string, next: string): Promise<{ ok: true; v: number } | { ok: false; error: string }> {
   const bad = passwordProblem(next);
   if (bad) return { ok: false, error: bad };
   const sql = await readyDb();
   if (!sql) return { ok: false, error: "Try again in a minute." };
   const [u] = await sql`select password_hash from bhph_portal_users where phone = ${phone}`;
   if (!u || !verifyPassword(current, u.password_hash as string)) return { ok: false, error: "Your current password isn't right." };
-  await sql`update bhph_portal_users set password_hash = ${hashPassword(next)} where phone = ${phone}`;
-  return { ok: true };
+  // A new version signs out every other phone or computer that was signed in with the old password.
+  const [n] = await sql`update bhph_portal_users set password_hash = ${hashPassword(next)}, pw_version = pw_version + 1 where phone = ${phone} returning pw_version`;
+  return { ok: true, v: Number(n.pw_version) };
 }
 
 export async function portalUserExists(phone: string): Promise<boolean> {
@@ -92,6 +93,66 @@ export async function portalUserExists(phone: string): Promise<boolean> {
   if (!sql) return false;
   const [r] = await sql`select 1 as x from bhph_portal_users where phone = ${phone} and password_hash is not null`;
   return Boolean(r);
+}
+
+/** Is this signed-in cookie still good? False once access is turned off or the password was changed somewhere else. */
+export async function portalSessionOk(phone: string, v: number): Promise<boolean> {
+  const sql = await readyDb();
+  if (!sql) return false;
+  const [r] = await sql`select 1 as x from bhph_portal_users where phone = ${phone} and password_hash is not null and pw_version = ${v}`;
+  return Boolean(r);
+}
+
+export type ResetStart = { ok: true; code: string; phone: string } | { ok: false; reason: "invalid" | "none" | "wait" | "limit" };
+
+/** Forgot password, step 1: make a 6-digit code for a customer who already has a password. The caller texts it. */
+export async function startReset(phoneRaw: string): Promise<ResetStart> {
+  const phone = normalizePhone(phoneRaw);
+  if (!phone) return { ok: false, reason: "invalid" };
+  const sql = await readyDb();
+  if (!sql) return { ok: false, reason: "none" };
+  const code = newResetCode();
+  const [r] = await sql`update bhph_portal_users set
+      reset_hash = ${hashResetCode(phone, code)}, reset_expires = now() + ${RESET_MINUTES + " minutes"}::interval, reset_attempts = 0, reset_sent_at = now(),
+      reset_sends = case when reset_window_start is null or reset_window_start < now() - interval '1 hour' then 1 else reset_sends + 1 end,
+      reset_window_start = case when reset_window_start is null or reset_window_start < now() - interval '1 hour' then now() else reset_window_start end
+    where phone = ${phone} and password_hash is not null
+      and (reset_sent_at is null or reset_sent_at <= now() - ${RESET_GAP_SECONDS + " seconds"}::interval)
+      and (reset_window_start is null or reset_window_start < now() - interval '1 hour' or reset_sends < ${RESET_PER_HOUR})
+    returning phone`;
+  if (r) return { ok: true, code, phone };
+  const [u] = await sql`select reset_sent_at > now() - ${RESET_GAP_SECONDS + " seconds"}::interval as soon from bhph_portal_users where phone = ${phone} and password_hash is not null`;
+  return { ok: false, reason: !u ? "none" : u.soon ? "wait" : "limit" };
+}
+
+/** The text didn't go out, so the code is useless: throw it away and let them ask again at once. */
+export async function cancelReset(phone: string): Promise<void> {
+  const sql = await readyDb();
+  if (sql) await sql`update bhph_portal_users set reset_hash = null, reset_expires = null, reset_sent_at = null, reset_sends = greatest(reset_sends - 1, 0) where phone = ${phone}`;
+}
+
+/** Forgot password, step 2: the code from the text plus a new password. Signs every older device out. */
+export async function finishReset(phoneRaw: string, codeRaw: string, next: string): Promise<{ ok: true; phone: string; v: number } | { ok: false; error: string }> {
+  const phone = normalizePhone(phoneRaw);
+  const code = cleanResetCode(codeRaw);
+  if (!phone) return { ok: false, error: "Enter the phone number the code was sent to." };
+  if (!code) return { ok: false, error: "The code is 6 numbers." };
+  const bad = passwordProblem(next);
+  if (bad) return { ok: false, error: bad };
+  const sql = await readyDb();
+  if (!sql) return { ok: false, error: "The portal isn't ready. Try again in a minute." };
+  const [r] = await sql`update bhph_portal_users set
+      password_hash = ${hashPassword(next)}, pw_version = pw_version + 1, invite_hash = null, invite_expires = null,
+      reset_hash = null, reset_expires = null, reset_attempts = 0, failed_logins = 0, locked_until = null, last_login = now()
+    where phone = ${phone} and reset_hash = ${hashResetCode(phone, code)} and reset_expires > now() and reset_attempts < ${RESET_MAX_TRIES}
+    returning phone, pw_version`;
+  if (r) return { ok: true, phone, v: Number(r.pw_version) };
+  // A wrong guess uses up one try; after the last one the code is thrown away.
+  await sql`update bhph_portal_users set
+      reset_attempts = reset_attempts + 1,
+      reset_hash = case when reset_attempts + 1 >= ${RESET_MAX_TRIES} then null else reset_hash end
+    where phone = ${phone} and reset_hash is not null and reset_expires > now()`;
+  return { ok: false, error: "That code isn't right, or it ran out. Check the text, or ask for a new code." };
 }
 
 /** Every financing account on this phone number, in the portal's safe shape. */

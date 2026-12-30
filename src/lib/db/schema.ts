@@ -555,6 +555,14 @@ create table if not exists bhph_portal_users (
 );
 create index if not exists bhph_portal_invite on bhph_portal_users (invite_hash);
 alter table bhph_portal_users enable row level security;
+-- v42: forgot password by text code (code stored only as a hash; limits on tries and on how often a code can be sent), and a version that signs old devices out when the password changes
+alter table bhph_portal_users add column if not exists reset_hash text;
+alter table bhph_portal_users add column if not exists reset_expires timestamptz;
+alter table bhph_portal_users add column if not exists reset_attempts integer not null default 0;
+alter table bhph_portal_users add column if not exists reset_sent_at timestamptz;
+alter table bhph_portal_users add column if not exists reset_window_start timestamptz;
+alter table bhph_portal_users add column if not exists reset_sends integer not null default 0;
+alter table bhph_portal_users add column if not exists pw_version integer not null default 0;
 `;
 
 export async function setupDatabase(): Promise<void> {
