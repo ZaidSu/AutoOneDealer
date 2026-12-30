@@ -172,7 +172,7 @@ included, past bills, and documents. The owner pays by card on Stripe's own page
   (opens the Dashboard). Salespeople go straight to the Dashboard. Works the same at `staff.autoonemotorstx.com` once that
   domain is added in Vercel (then update the Google sign-in redirect, Twilio and Stripe webhook addresses, the cron-job.org
   address and any env var holding the site address).
-- **Loans** (`/loans`, `src/lib/bhph/`, `src/app/bhph-actions.ts`): only owner, manager and developer (`can.viewLoans`).
+- **Loans** are their own section with their own top bar and no AI sidebar (`src/app/(loans)/`, `LoansShell`). (`/loans`, `src/lib/bhph/`, `src/app/bhph-actions.ts`): only owner, manager and developer (`can.viewLoans`).
   List with Late / Due this week / All active / On hold / Paid off tabs; each loan has Take payment, promises, notes, Fix
   balance, Hold or close, a schedule, history, and printable receipts (`/loans/[id]/receipt/[paymentId]`).
 - Money rules: cents only; "late" is worked out each time and never stored; payments cover the oldest amount owed first;

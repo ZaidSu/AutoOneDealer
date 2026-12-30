@@ -41,7 +41,6 @@ const NAV: (NavEntry | NavHeading)[] = [
   { href: "/contacts", label: "Contacts", icon: "customers", tone: "#339af0" },
   { href: "/follow-ups", label: "AI Follow-Ups", icon: "automations", tone: "#fd7e14" },
   { heading: "Dealership" },
-  { href: "/loans", label: "Buy Here Pay Here", icon: "credit", tone: "#c92a2a", loansOnly: true },
   { href: "/sales", label: "Sales", icon: "credit", tone: "#e03131" },
   { href: "/analytics", label: "Analytics", icon: "analytics", tone: "#37b24d" },
   {
