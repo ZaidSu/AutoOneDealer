@@ -1,6 +1,10 @@
-// Buy Here Pay Here is its own section: its own top bar and no AI Customer Management sidebar.
-import LoansShell from "@/components/loans/LoansShell";
+// The Auto One Finance section: its own frame (sidebar + header) and its own scoped design system.
+import { Inter } from "next/font/google";
+import FinShell from "@/components/fin/FinShell";
+import "@/components/fin/fin.css";
 
-export default function LoansLayout({ children }: { children: React.ReactNode }) {
-  return <LoansShell>{children}</LoansShell>;
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+
+export default function FinanceLayout({ children }: { children: React.ReactNode }) {
+  return <div className={inter.variable}><FinShell>{children}</FinShell></div>;
 }

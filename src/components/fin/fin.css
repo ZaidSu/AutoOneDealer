@@ -1,0 +1,83 @@
+/* Auto One Finance design system. Everything is under .fin, so the AI Customer Management module is not affected. */
+.fin {
+  --f-bg: #f6f7f9; --f-surface: #fff; --f-ink: #15171c; --f-muted: #667085; --f-line: #e5e7eb; --f-line-2: #d0d5dd;
+  --f-brand: #c62832; --f-brand-dark: #a61f28; --f-brand-soft: #fbeaeb;
+  --f-green: #16865c; --f-green-soft: #e7f5ee; --f-amber: #b54708; --f-amber-soft: #fef0c7; --f-blue: #2e5bba; --f-blue-soft: #eaf0fc;
+  --f-purple: #6941c6; --f-purple-soft: #f1ecfc; --f-red-text: #b42318; --f-red-soft: #fdecea;
+  font-family: var(--font-inter), "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--f-bg); color: var(--f-ink); font-size: 14.5px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+.fin *:focus-visible { outline: 2px solid var(--f-blue); outline-offset: 2px; }
+.fin .num { font-variant-numeric: tabular-nums; }
+
+/* The existing loan components use these shared class names; inside .fin they get the new look automatically. */
+.fin .panel, .fin .card, .fin .f-card { background: var(--f-surface); border: 1px solid var(--f-line); border-radius: 10px; box-shadow: none; }
+.fin .page-title { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; color: var(--f-ink); }
+.fin .section-title { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--f-ink); }
+.fin .text-muted { color: var(--f-muted); }
+.fin .bg-paper { background: var(--f-bg); }
+.fin .divide-line > :not([hidden]) ~ :not([hidden]) { border-color: var(--f-line); }
+.fin .field { display: block; font-size: 13px; font-weight: 500; color: #344054; }
+.fin .input, .fin .f-input {
+  margin-top: 0.3rem; height: 2.5rem; width: 100%; border-radius: 8px; border: 1px solid var(--f-line-2); background: #fff; padding: 0 0.75rem;
+  font-size: 14.5px; color: var(--f-ink); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.fin textarea.input { height: auto; padding: 0.55rem 0.75rem; line-height: 1.5; }
+.fin .input:hover:not(:disabled) { border-color: #98a2b3; }
+.fin .input:focus { outline: none; border-color: var(--f-brand); box-shadow: 0 0 0 4px rgba(198, 40, 50, 0.12); }
+.fin .input::placeholder { color: #98a2b3; }
+.fin .btn, .fin .f-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; height: 2.4rem; padding: 0 1rem; border-radius: 8px; font-weight: 500; font-size: 14px;
+  background: #fff; color: #344054; box-shadow: inset 0 0 0 1px var(--f-line-2), 0 1px 2px rgba(16, 24, 40, 0.05); transition: background 0.12s, box-shadow 0.12s, color 0.12s;
+  white-space: nowrap;
+}
+.fin .btn:hover, .fin .f-btn:hover { background: #f9fafb; color: var(--f-ink); box-shadow: inset 0 0 0 1px #98a2b3, 0 1px 2px rgba(16, 24, 40, 0.05); }
+.fin .btn:active:not(:disabled) { background: #f2f4f7; }
+.fin .btn:disabled { opacity: 0.55; }
+.fin .btn-primary, .fin .f-btn-primary { background: var(--f-brand); color: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1); }
+.fin .btn-primary:hover, .fin .f-btn-primary:hover { background: var(--f-brand-dark); color: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1); }
+.fin .btn-red { background: var(--f-red-text); color: #fff; box-shadow: none; }
+.fin .btn-red:hover { background: #912018; color: #fff; box-shadow: none; }
+.fin .btn-sm { height: 2rem; padding: 0 0.7rem; font-size: 13px; border-radius: 7px; }
+.fin .btn-ghost { box-shadow: none; background: transparent; }
+.fin .btn-ghost:hover { background: #f2f4f7; box-shadow: none; }
+
+/* Status badges: a dot, a word, soft background. */
+.f-badge { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.15rem 0.6rem 0.15rem 0.5rem; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.f-badge::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.f-badge.good { background: var(--f-green-soft); color: var(--f-green); }
+.f-badge.soon { background: var(--f-amber-soft); color: var(--f-amber); }
+.f-badge.late { background: var(--f-red-soft); color: var(--f-red-text); }
+.f-badge.hold { background: var(--f-purple-soft); color: var(--f-purple); }
+.f-badge.paid, .f-badge.closed, .f-badge.neutral { background: #f2f4f7; color: #475467; }
+
+/* Tables */
+.f-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.f-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--f-muted); letter-spacing: 0.02em; text-transform: uppercase; padding: 0.65rem 1rem; border-bottom: 1px solid var(--f-line); background: #fcfcfd; white-space: nowrap; }
+.f-table td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--f-line); vertical-align: middle; }
+.f-table tbody tr:last-child td { border-bottom: 0; }
+.f-table tbody tr.f-row:hover { background: #fafafb; }
+.f-table th.r, .f-table td.r { text-align: right; }
+
+/* Tabs: text with a brand underline. */
+.f-tabs { display: flex; flex-wrap: wrap; gap: 0 1.5rem; border-bottom: 1px solid var(--f-line); }
+.f-tabs > button, .f-tabs > a { position: relative; padding: 0.7rem 0.1rem; font-size: 14px; font-weight: 500; color: var(--f-muted); transition: color 0.12s; }
+.f-tabs > button:hover, .f-tabs > a:hover { color: var(--f-ink); }
+.f-tabs > [aria-selected="true"], .f-tabs > [aria-current="page"] { color: var(--f-ink); }
+.f-tabs > [aria-selected="true"]::after, .f-tabs > [aria-current="page"]::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 2px; background: var(--f-brand); border-radius: 2px; }
+.f-tabs .f-count { margin-left: 0.4rem; border-radius: 999px; background: #f2f4f7; padding: 0 0.45rem; font-size: 12px; color: #475467; }
+.f-tabs .f-count.alert { background: var(--f-red-soft); color: var(--f-red-text); }
+
+/* Loading skeletons */
+@keyframes f-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+.f-skel { background: #eaecf0; border-radius: 6px; animation: f-pulse 1.4s ease-in-out infinite; }
+.f-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(16, 24, 40, 0.45); }
+.f-sheet { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(480px, 100vw); background: #fff; box-shadow: -12px 0 40px rgba(16, 24, 40, 0.18); overflow-y: auto; }
+
+@media print { .fin .f-noprint, .fin .f-sidebar, .fin .f-header { display: none !important; } .fin { background: #fff; } }
+@media (prefers-reduced-motion: reduce) { .fin *, .fin *::before, .fin *::after { transition: none !important; animation: none !important; } }
+
+/* .btn sets display outside Tailwind's layers, so the responsive hide classes need to win explicitly. */
+@media (min-width: 1024px) { .fin .f-lg-hide { display: none !important; } }
+@media (max-width: 639px) { .fin .f-sm-hide { display: none !important; } }

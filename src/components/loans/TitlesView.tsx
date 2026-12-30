@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { importTitlesAction } from "@/app/bhph-actions";
+import Badge from "@/components/fin/Badge";
+import Icon from "@/components/fin/Icon";
 import { FOLDERS, folderName } from "@/lib/bhph/titles-core";
 
 export type TitleRow = {
@@ -45,47 +47,47 @@ export default function TitlesView({ rows, outTooLongDays }: { rows: TitleRow[];
   };
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-3">
-        <input className="input !mt-0 w-full max-w-sm" type="search" placeholder="Last 6 of VIN, stock number, make, year" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search titles" autoFocus />
-        <Link href="/titles/new" className="btn">+ Add title</Link>
+    <div className="f-card">
+      <div className="flex flex-wrap items-center gap-3 p-4">
+        <div className="relative min-w-[240px] flex-1">
+          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-[#98a2b3]" />
+          <input className="input !mt-0 !pl-10" type="search" placeholder="Last 6 of VIN, stock number, make, year" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search titles" />
+        </div>
         <label className="btn cursor-pointer">
           {pending ? "Importing..." : "Import titles file"}
           <input ref={file} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} disabled={pending} />
         </label>
+        <a href="/api/bhph/export/titles" className="btn" download><Icon name="download" className="size-4" />Export</a>
       </div>
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 rounded-lg px-3 py-2 font-medium ${msg.ok ? "bg-go-soft text-go" : "bg-signal-soft text-signal-dark"}`}>{msg.text}</p>}
-      <div role="tablist" aria-label="Filter titles" className="mt-4 flex flex-wrap gap-2">
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`mx-4 mb-3 rounded-lg px-3 py-2 text-sm font-medium ${msg.ok ? "bg-[var(--f-green-soft)] text-[var(--f-green)]" : "bg-[var(--f-red-soft)] text-[var(--f-red-text)]"}`}>{msg.text}</p>}
+      <div role="tablist" aria-label="Filter titles" className="f-tabs overflow-x-auto px-4">
         {tabs.map(([id, label]) => (
-          <button key={String(id)} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={`btn btn-sm ${filter === id ? "btn-primary" : ""}`}>{label} ({count(id)})</button>
+          <button key={String(id)} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className="whitespace-nowrap">{label}<span className="f-count">{count(id)}</span></button>
         ))}
       </div>
-      <div className="panel mt-3 overflow-x-auto">
-        {shown.length === 0 ? <p className="p-5 text-muted">{rows.length === 0 ? "No titles filed yet. Use Import titles file, or Add title." : "No titles match."}</p> : (
-          <table className="w-full min-w-[640px] text-left text-[15px]">
-            <thead className="border-b border-line text-sm text-muted"><tr>
-              <th className="px-4 py-2.5 font-semibold">Last 6</th><th className="px-4 py-2.5 font-semibold">Car</th><th className="px-4 py-2.5 font-semibold">Stock</th>
-              <th className="px-4 py-2.5 font-semibold">Folder</th><th className="px-4 py-2.5 font-semibold">Where it is</th>
-            </tr></thead>
-            <tbody className="divide-y divide-line">
+      {shown.length === 0 ? <p className="px-6 py-12 text-center text-[var(--f-muted)]">{rows.length === 0 ? "No titles filed yet. Use Import titles file, or Add title." : "No titles match."}</p> : (
+        <div className="overflow-x-auto">
+          <table className="f-table min-w-[720px]">
+            <thead><tr><th>Last 6</th><th>Vehicle</th><th>Stock</th><th>Folder</th><th>Where it is</th></tr></thead>
+            <tbody>
               {shown.map((r) => (
-                <tr key={r.id} className="hover:bg-paper">
-                  <td className="px-4 py-2.5"><Link href={`/titles/${r.id}`} className="font-mono text-lg font-semibold tracking-wide text-azure hover:underline">{r.vinEnding}</Link></td>
-                  <td className="px-4 py-2.5">{[r.year, r.make, r.model].filter(Boolean).join(" ") || "Unknown car"}{r.state ? <span className="text-muted">, {r.state}</span> : null}{r.note ? <span className="block text-sm text-muted">{r.note}</span> : null}</td>
-                  <td className="px-4 py-2.5">{r.stockNumber ?? ""}</td>
-                  <td className="px-4 py-2.5">{r.folder} {folderName(r.folder)}{r.loanCustomer ? <span className="block text-sm text-muted">Loan: {r.loanCustomer}</span> : null}</td>
-                  <td className="px-4 py-2.5">
-                    {r.releasedOn ? <span className="text-muted">Released {r.releasedOn}</span>
-                      : r.checkedOutTo ? <span className={`font-semibold ${(r.outDays ?? 0) > outTooLongDays ? "text-signal-dark" : ""}`}>Out with {r.checkedOutTo}{r.outDays != null ? ` (${r.outDays === 0 ? "today" : `${r.outDays} day${r.outDays === 1 ? "" : "s"}`})` : ""}</span>
-                      : <span className="text-muted">In the box</span>}
+                <tr key={r.id} className="f-row">
+                  <td><Link href={`/titles/${r.id}`} className="font-mono text-[15px] font-semibold tracking-wide hover:underline">{r.vinEnding}</Link></td>
+                  <td>{[r.year, r.make, r.model].filter(Boolean).join(" ") || "Unknown vehicle"}{r.state ? <span className="text-[var(--f-muted)]">, {r.state}</span> : null}{r.note ? <span className="block text-[13px] text-[var(--f-muted)]">{r.note}</span> : null}</td>
+                  <td>{r.stockNumber ?? ""}</td>
+                  <td>{r.folder} {folderName(r.folder)}{r.loanCustomer ? <span className="block text-[13px] text-[var(--f-muted)]">Account: {r.loanCustomer}</span> : null}</td>
+                  <td>
+                    {r.releasedOn ? <Badge tone="paid">Released {r.releasedOn}</Badge>
+                      : r.checkedOutTo ? <Badge tone={(r.outDays ?? 0) > outTooLongDays ? "late" : "soon"}>Out with {r.checkedOutTo}{r.outDays != null ? ` · ${r.outDays === 0 ? "today" : `${r.outDays}d`}` : ""}</Badge>
+                      : <Badge tone="good">In the box</Badge>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-      </div>
-      <p className="mt-3 text-sm text-muted">Folders are sorted by last 6, lowest in front. When a title goes out, put a sheet in its place with the name and date. Never punch, staple or write on a title.</p>
+        </div>
+      )}
+      <p className="border-t border-[var(--f-line)] px-4 py-3 text-[13px] text-[var(--f-muted)]">Folders are sorted by last 6, lowest in front. When a title goes out, put a sheet in its place with the name and date. Never punch, staple or write on a title.</p>
     </div>
   );
 }

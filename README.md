@@ -260,3 +260,8 @@ Prices, discounts, refunds, credit notes, pausing or cancelling are all done in 
 Sign in with an account listed as `developer` in `STAFF_ACCESS`. On the Billing page you get a "Prices and billing" section where you can change the monthly price and add or remove one-time charges (or credits, with a minus sign). Each change is written to Stripe and the bill on the page updates right after. The dealership owner never sees this section or the Developer page. The page also lists every payment received, one row per month, each opening a printable receipt that shows only the business name (no street address). Payouts to your bank stay in Stripe.
 
 The restricted Stripe key needs: Customers (read), Subscriptions (write), Invoices (write, which covers invoice items), Prices and Products (write), PaymentMethods (read), Customer portal (write), Checkout Sessions (write), PaymentIntents (write).
+
+
+## Financing design (update 148)
+
+The financing side (`src/app/(loans)`) has its own light design system, scoped to the `.fin` class in `src/components/fin/fin.css`. It does not touch the AI Customer Management pages. Pages: `/finance` (overview), `/loans` (accounts table), `/loans/[id]` (account profile), `/payments` (with the Record Payment panel), `/titles`, `/reports`. The landing page (`/`) is a light workspace chooser. Accounts get a number like AO-1001 (schema version 40). Charts are plain SVG, drawn only from real payments and schedules.

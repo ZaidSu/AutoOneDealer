@@ -1,102 +1,137 @@
 "use client";
-// The loan list: tabs, a search box, one row per loan. Opens on Late (or All active when nobody is late).
+// Financing Accounts: search, status tabs, date filter, sorting, a table on desktop and cards on phones, 25 per page.
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import ToneChip from "./ToneChip";
+import { useEffect, useMemo, useState } from "react";
+import Badge from "@/components/fin/Badge";
+import Icon from "@/components/fin/Icon";
 import type { Tone } from "@/lib/bhph/loan-math";
-
-const EDGE: Record<Tone, string> = { good: "#2f8a5b", soon: "#f59f00", late: "#e03131", paid: "#adb5bd", hold: "#8d6cd9", closed: "#adb5bd" };
 import { dayShort, dollars } from "@/lib/bhph/money";
 
 export type LoanListRow = {
-  id: string; customerName: string; phone: string | null; vehicle: string; vinEnding: string | null; stockNumber: string | null;
+  id: string; accountNo: string; customerName: string; phone: string | null; vehicle: string; vinEnding: string | null; stockNumber: string | null;
   state: string; word: string; tone: Tone; daysLate: number; lateCents: number; leftCents: number; nextDue: string | null; nextCents: number | null;
   lastPaidOn: string | null; promise: { amountCents: number; promisedFor: string; kept: boolean; broken: boolean } | null;
 };
-type Tab = "late" | "week" | "active" | "hold" | "paid";
+type Tab = "all" | "current" | "soon" | "late" | "hold" | "paid";
+const PAGE = 25;
+const SORTS = [["urgent", "Most urgent"], ["name", "Customer A to Z"], ["balance", "Highest balance"], ["next", "Next payment date"]] as const;
 
-export default function LoansView({ rows, today }: { rows: LoanListRow[]; today: string }) {
-  const lateCount = rows.filter((r) => r.state === "active" && r.daysLate > 0).length;
-  const [tab, setTab] = useState<Tab>(lateCount > 0 ? "late" : "active");
+export default function LoansView({ rows, today, initialTab = "all" }: { rows: LoanListRow[]; today: string; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<(typeof SORTS)[number][0]>("urgent");
+  const [by, setBy] = useState("");
+  const [page, setPage] = useState(0);
+  useEffect(() => setTab(initialTab), [initialTab]);
+  useEffect(() => setPage(0), [tab, q, sort, by]);
 
-  const weekEnd = useMemo(() => new Date(+new Date(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10), [today]);
-  const groups: Record<Tab, LoanListRow[]> = useMemo(() => ({
-    late: rows.filter((r) => r.state === "active" && r.daysLate > 0).sort((a, b) => b.daysLate - a.daysLate),
-    week: rows.filter((r) => r.state === "active" && r.daysLate === 0 && r.nextDue && r.nextDue >= today && r.nextDue <= weekEnd).sort((a, b) => (a.nextDue! < b.nextDue! ? -1 : 1)),
-    active: rows.filter((r) => r.state === "active").sort((a, b) => b.daysLate - a.daysLate || a.customerName.localeCompare(b.customerName)),
-    hold: rows.filter((r) => r.state === "on_hold"),
-    paid: rows.filter((r) => r.state === "paid_off" || r.state === "closed" || r.state === "repossessed"),
-  }), [rows, today, weekEnd]);
+  const groups = useMemo(() => {
+    const open = rows.filter((r) => r.state === "active" || r.state === "on_hold");
+    return {
+      all: open,
+      current: rows.filter((r) => r.state === "active" && r.daysLate === 0 && r.tone !== "soon"),
+      soon: rows.filter((r) => r.state === "active" && r.daysLate === 0 && r.tone === "soon"),
+      late: rows.filter((r) => r.state === "active" && r.daysLate > 0),
+      hold: rows.filter((r) => r.state === "on_hold"),
+      paid: rows.filter((r) => r.state === "paid_off" || r.state === "closed" || r.state === "repossessed"),
+    } satisfies Record<Tab, LoanListRow[]>;
+  }, [rows]);
 
   const needle = q.trim().toLowerCase();
   const digits = needle.replace(/\D/g, "");
-  // With something typed in the search box, look through every loan, not just the tab.
-  const shown = needle
-    ? rows.filter((r) =>
-        r.customerName.toLowerCase().includes(needle) ||
-        (digits.length >= 3 && (r.phone ?? "").includes(digits)) ||
-        (r.vinEnding ?? "").toLowerCase().includes(needle) ||
-        (r.stockNumber ?? "").toLowerCase() === needle ||
-        r.vehicle.toLowerCase().includes(needle))
-    : groups[tab];
+  const shown = useMemo(() => {
+    let list = needle
+      ? rows.filter((r) => r.customerName.toLowerCase().includes(needle) || r.accountNo.toLowerCase().includes(needle) || (digits.length >= 3 && (r.phone ?? "").includes(digits)) || (r.vinEnding ?? "").toLowerCase().includes(needle) || (r.stockNumber ?? "").toLowerCase() === needle || r.vehicle.toLowerCase().includes(needle))
+      : groups[tab];
+    if (by) list = list.filter((r) => r.nextDue && r.nextDue <= by);
+    const cmp: Record<string, (a: LoanListRow, b: LoanListRow) => number> = {
+      urgent: (a, b) => b.daysLate - a.daysLate || (a.nextDue ?? "9") .localeCompare(b.nextDue ?? "9") || a.customerName.localeCompare(b.customerName),
+      name: (a, b) => a.customerName.localeCompare(b.customerName),
+      balance: (a, b) => b.leftCents - a.leftCents,
+      next: (a, b) => (a.nextDue ?? "9").localeCompare(b.nextDue ?? "9"),
+    };
+    return [...list].sort(cmp[sort]);
+  }, [rows, groups, tab, needle, digits, sort, by]);
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "late", label: "Late" }, { id: "week", label: "Due this week" }, { id: "active", label: "All active" },
-    { id: "hold", label: "On hold" }, { id: "paid", label: "Paid off or closed" },
-  ];
+  const tabs: [Tab, string][] = [["all", "All Accounts"], ["current", "Current"], ["soon", "Due Soon"], ["late", "Past Due"], ["hold", "On Hold"], ["paid", "Paid in Full"]];
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const slice = shown.slice(page * PAGE, page * PAGE + PAGE);
+  const money = (r: LoanListRow) => (r.state === "active" || r.state === "on_hold");
 
   return (
-    <div>
-      <input className="input !mt-0 !h-11 !rounded-xl !bg-white shadow-card" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, last 6 of VIN, stock #" aria-label="Search loans" autoComplete="off" />
-      <div role="tablist" aria-label="Loan lists" className="mt-4 inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-white p-1 shadow-card ring-1 ring-line">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={!needle && tab === t.id} onClick={() => { setTab(t.id); setQ(""); }}
-            className={`rounded-lg px-3.5 py-1.5 text-[15px] font-medium transition-colors ${!needle && tab === t.id ? "bg-graphite text-white" : "text-muted hover:bg-paper hover:text-ink"}`}>
-            {t.label} <span className={`ml-1 rounded-full px-1.5 text-[13px] ${!needle && tab === t.id ? "bg-white/20" : "bg-paper"} ${t.id === "late" && groups.late.length > 0 ? "!bg-signal-soft font-semibold text-signal-dark" : ""}`}>{groups[t.id].length}</span>
-          </button>
-        ))}
-      </div>
-
-      {shown.length === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-[#d5d5d4] bg-white px-6 py-12 text-center">
-          <p className="mx-auto grid size-14 place-items-center rounded-full bg-signal-soft text-2xl font-bold text-signal">$</p>
-          <p className="mt-3 text-lg font-semibold">
-            {needle ? "No loan matches that." : tab === "late" ? "Nobody is late. Nice." : tab === "hold" ? "No loans are on hold." : tab === "week" ? "Nothing is due this week." : tab === "paid" ? "No paid-off loans yet." : rows.length === 0 ? "No loans yet" : "No active loans."}
-          </p>
-          {!needle && rows.length === 0 && (<>
-            <p className="mx-auto mt-1 max-w-md text-muted">Add each in-house loan once: the customer, the car, what is owed, and the payment. After that you can take payments, print receipts and see who is late.</p>
-            <Link href="/loans/new" className="btn btn-primary mt-5 !h-11 px-6">+ Add the first loan</Link>
-          </>)}
+    <div className="space-y-4">
+      <div className="f-card">
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <div className="relative min-w-[240px] flex-1">
+            <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-[#98a2b3]" />
+            <input className="input !mt-0 !pl-10" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, account, VIN or stock number" aria-label="Search accounts" autoComplete="off" />
+          </div>
+          <label className="field flex items-center gap-2 !text-[13px]">Next payment by<input type="date" className="input !mt-0 !w-auto" value={by} onChange={(e) => setBy(e.target.value)} /></label>
+          <label className="field flex items-center gap-2 !text-[13px]">Sort<select className="input !mt-0 !w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <a href="/api/bhph/export/loans" className="btn" download><Icon name="download" className="size-4" />Export</a>
         </div>
-      ) : (
-        <ul className="mt-4 space-y-2.5">
-          {shown.map((r) => (
-            <li key={r.id} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-xl bg-white py-3 pl-6 pr-4 shadow-card ring-1 ring-line transition hover:shadow-lift">
-              <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: EDGE[r.tone] }} />
-              <span aria-hidden className="hidden size-10 shrink-0 place-items-center rounded-full bg-paper text-base font-semibold text-muted sm:grid">{r.customerName.trim().slice(0, 1).toUpperCase()}</span>
-              <Link href={`/loans/${r.id}`} className="min-w-[200px] flex-1">
-                <span className="block text-[17px] font-semibold hover:underline">{r.customerName}</span>
-                <span className="block text-sm text-muted">{r.vehicle}{r.vinEnding ? ` · VIN ends ${r.vinEnding}` : ""}{r.stockNumber ? ` · ${r.stockNumber}` : ""}</span>
-                {r.promise && (
-                  <span className={`mt-0.5 block text-sm ${r.promise.broken ? "font-semibold text-signal-dark" : "text-muted"}`}>
-                    Promised {dollars(r.promise.amountCents)} by {dayShort(r.promise.promisedFor)}{r.promise.broken ? " · not paid" : r.promise.kept ? " · payment came in" : ""}
-                  </span>
-                )}
-              </Link>
-              <div className="w-40 text-sm">
-                <ToneChip tone={r.tone}>{r.word}</ToneChip>
-                <span className="mt-1 block text-muted">{r.lateCents > 0 ? `${dollars(r.lateCents)} behind` : r.nextDue && r.state === "active" ? `Next ${dayShort(r.nextDue)}${r.nextCents ? `, ${dollars(r.nextCents)}` : ""}` : `${dollars(r.leftCents)} left`}</span>
-                <span className="block text-muted">{r.lastPaidOn ? `Last paid ${dayShort(r.lastPaidOn)}` : "No payment yet"}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {r.phone && <a className="btn btn-sm" href={`tel:${r.phone}`} aria-label={`Call ${r.customerName}`}>Call</a>}
-                {(r.state === "active" || r.state === "on_hold") && <Link className="btn btn-primary" href={`/loans/${r.id}?pay=1#take-payment`}>Take payment</Link>}
-              </div>
-            </li>
+        <div className="f-tabs px-4" role="tablist" aria-label="Account status">
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={!needle && tab === id} onClick={() => { setTab(id); setQ(""); }}>
+              {label}<span className={`f-count ${id === "late" && groups.late.length > 0 ? "alert" : ""}`}>{groups[id].length}</span>
+            </button>
           ))}
-        </ul>
-      )}
+        </div>
+
+        {slice.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <span className="mx-auto grid size-12 place-items-center rounded-xl bg-[#f2f4f7] text-[#667085]"><Icon name="accounts" className="size-6" /></span>
+            <p className="mt-4 font-semibold">{needle || by ? "No account matches that." : rows.length === 0 ? "No financing accounts yet" : tab === "late" ? "Nobody is past due" : "No accounts in this list"}</p>
+            {!needle && !by && rows.length === 0 && (<><p className="mx-auto mt-1 max-w-sm text-[var(--f-muted)]">Add each financed vehicle once, then take payments, print receipts and see who is behind.</p><Link href="/loans/new" className="btn btn-primary mt-5">New Financing Account</Link></>)}
+          </div>
+        ) : (<>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="f-table min-w-[900px]">
+              <thead><tr><th>Customer</th><th>Vehicle</th><th className="r">Balance</th><th>Next payment</th><th className="r">Past due</th><th>Status</th><th className="r">Actions</th></tr></thead>
+              <tbody>
+                {slice.map((r) => (
+                  <tr key={r.id} className="f-row">
+                    <td><Link href={`/loans/${r.id}`} className="block"><span className="block font-medium hover:underline">{r.customerName}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.accountNo}{r.phone ? ` · ${r.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}` : ""}</span></Link></td>
+                    <td><span className="block">{r.vehicle}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.vinEnding ? `VIN …${r.vinEnding}` : ""}{r.stockNumber ? ` · ${r.stockNumber}` : ""}</span></td>
+                    <td className="r num font-medium">{money(r) ? dollars(r.leftCents) : "—"}</td>
+                    <td>{r.state === "active" && r.nextDue ? <><span className="block num">{dollars(r.nextCents ?? 0)}</span><span className="block text-[13px] text-[var(--f-muted)]">{dayShort(r.nextDue)}</span></> : <span className="text-[var(--f-muted)]">—</span>}</td>
+                    <td className="r num">{r.lateCents > 0 ? <span className="font-semibold text-[var(--f-red-text)]">{dollars(r.lateCents)}<span className="block text-[12px] font-normal">{r.daysLate} days</span></span> : <span className="text-[var(--f-muted)]">—</span>}</td>
+                    <td><Badge tone={r.tone}>{r.word}</Badge>{r.promise?.broken && <span className="mt-1 block text-[12px] font-medium text-[var(--f-red-text)]">Promise not kept</span>}</td>
+                    <td className="r"><span className="inline-flex gap-1.5">
+                      {r.phone && <a className="btn btn-sm" href={`tel:${r.phone}`} aria-label={`Call ${r.customerName}`}><Icon name="phone" className="size-4" /></a>}
+                      {(r.state === "active" || r.state === "on_hold") && <Link className="btn btn-sm btn-primary" href={`/loans/${r.id}?pay=1#take-payment`}>Record payment</Link>}
+                      <Link className="btn btn-sm" href={`/loans/${r.id}`}>View</Link>
+                    </span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="divide-y divide-[var(--f-line)] md:hidden">
+            {slice.map((r) => (
+              <li key={r.id} className="p-4">
+                <Link href={`/loans/${r.id}`} className="flex items-start justify-between gap-3">
+                  <span><span className="block font-medium">{r.customerName}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.vehicle} · {r.accountNo}</span></span>
+                  <Badge tone={r.tone}>{r.word}</Badge>
+                </Link>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-[13px]">
+                  <div><dt className="text-[var(--f-muted)]">Balance</dt><dd className="num font-medium">{money(r) ? dollars(r.leftCents) : "—"}</dd></div>
+                  <div><dt className="text-[var(--f-muted)]">Next</dt><dd className="num font-medium">{r.state === "active" && r.nextDue ? dayShort(r.nextDue) : "—"}</dd></div>
+                  <div><dt className="text-[var(--f-muted)]">Past due</dt><dd className={`num font-medium ${r.lateCents ? "text-[var(--f-red-text)]" : ""}`}>{r.lateCents ? dollars(r.lateCents) : "—"}</dd></div>
+                </dl>
+                {(r.state === "active" || r.state === "on_hold") && <Link className="btn btn-primary mt-3 w-full" href={`/loans/${r.id}?pay=1#take-payment`}>Record payment</Link>}
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center justify-between border-t border-[var(--f-line)] px-4 py-3 text-[13px] text-[var(--f-muted)]">
+            <span>{shown.length === 0 ? "" : `${page * PAGE + 1}–${Math.min(shown.length, page * PAGE + PAGE)} of ${shown.length}`}</span>
+            <span className="flex gap-2">
+              <button type="button" className="btn btn-sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
+              <button type="button" className="btn btn-sm" disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)}>Next</button>
+            </span>
+          </div>
+        </>)}
+      </div>
     </div>
   );
 }

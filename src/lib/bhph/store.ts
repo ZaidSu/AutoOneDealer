@@ -13,6 +13,7 @@ export type Promise_ = { id: string; amountCents: number; promisedFor: string; n
 
 export type Loan = {
   id: string;
+  accountNo: string; // AO-1001 style, shown to staff and customers
   customerName: string;
   phone: string | null;
   email: string | null;
@@ -64,6 +65,7 @@ function toLoan(r: Row, today: string): Loan {
   const days = (r.semimonthly_days as number[] | null) ?? null;
   const loan: Loan = {
     id: r.id as string,
+    accountNo: `AO-${1000 + n(r.account_no)}`,
     customerName: r.customer_name as string,
     phone: (r.phone as string) ?? null,
     email: (r.email as string) ?? null,
@@ -116,7 +118,7 @@ export function termsOf(l: Pick<Loan, "startingCents" | "adjustmentCents" | "pay
 }
 
 const LOAN_SELECT = (sql: Sql | TransactionSql) => sql`
-  select l.id, l.customer_name, l.phone, l.email, l.vehicle, l.vin, l.vin_ending, l.stock_number, l.contract_date::text as contract_date,
+  select l.id, l.account_no, l.customer_name, l.phone, l.email, l.vehicle, l.vin, l.vin_ending, l.stock_number, l.contract_date::text as contract_date,
          l.starting_cents, l.balance_as_of::text as balance_as_of, l.payment_cents, l.frequency, l.semimonthly_days, l.first_due::text as first_due,
          l.behind_at_start_cents, l.behind_since::text as behind_since, l.official_system, l.official_account, l.status, l.status_note, l.created_at,
          coalesce((select sum(amount_cents) from bhph_adjustments a where a.loan_id = l.id), 0) as adjustment_cents,
@@ -351,15 +353,15 @@ export function summarize(loans: Loan[], today: string) {
   return { open, active, late, dueToday, dueWeek, unreleased, brokenPromises };
 }
 
-export type ReportPaymentRow = { receiptNo: number; paidOn: string; customerName: string; vehicle: string; amountCents: number; method: string; reference: string | null; takenBy: string; voided: boolean; voidReason: string | null };
+export type ReportPaymentRow = { id: string; loanId: string; receiptNo: number; paidOn: string; customerName: string; vehicle: string; amountCents: number; method: string; reference: string | null; takenBy: string; voided: boolean; voidReason: string | null };
 
 /** Every payment (voided ones are marked) with its day in the range. Used by the reports page and the CSV file. */
 export async function paymentsBetween(from: string, to: string): Promise<ReportPaymentRow[]> {
   const sql = await readyDb();
   if (!sql) return [];
-  const rows = await sql`select p.receipt_no, p.paid_on::text as paid_on, l.customer_name, l.vehicle, p.amount_cents, p.method, p.reference, p.taken_by, p.voided_at, p.void_reason
+  const rows = await sql`select p.id, p.loan_id, p.receipt_no, p.paid_on::text as paid_on, l.customer_name, l.vehicle, p.amount_cents, p.method, p.reference, p.taken_by, p.voided_at, p.void_reason
     from bhph_payments p join bhph_loans l on l.id = p.loan_id
     where p.paid_on >= ${from} and p.paid_on <= ${to} order by p.paid_on desc, p.receipt_no desc`;
-  return rows.map((r) => ({ receiptNo: n(r.receipt_no), paidOn: r.paid_on as string, customerName: r.customer_name as string, vehicle: r.vehicle as string, amountCents: n(r.amount_cents),
+  return rows.map((r) => ({ id: r.id as string, loanId: r.loan_id as string, receiptNo: n(r.receipt_no), paidOn: r.paid_on as string, customerName: r.customer_name as string, vehicle: r.vehicle as string, amountCents: n(r.amount_cents),
     method: r.method as string, reference: (r.reference as string) ?? null, takenBy: r.taken_by as string, voided: Boolean(r.voided_at), voidReason: (r.void_reason as string) ?? null }));
 }

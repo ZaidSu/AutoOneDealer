@@ -3,17 +3,20 @@
 // A payment is never edited or deleted here. A mistake is voided with a reason and stays on the list with a line through it.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
-  addNoteAction, addPromiseAction, adjustBalanceAction, setLoanStateAction, takePaymentAction, voidPaymentAction,
+  addNoteAction, addPromiseAction, adjustBalanceAction, setLoanStateAction, voidPaymentAction,
 } from "@/app/bhph-actions";
-import ToneChip from "./ToneChip";
+import Badge from "@/components/fin/Badge";
+import Icon from "@/components/fin/Icon";
+import { Progress } from "@/components/fin/charts";
+import RecordPaymentSheet from "@/components/fin/RecordPaymentSheet";
 import { FREQUENCIES, type ScheduleRow } from "@/lib/bhph/loan-math";
 import { dayShort, dayText, dollars } from "@/lib/bhph/money";
 import type { LoanDetail } from "@/lib/bhph/store";
 
-type Panel = "pay" | "promise" | "note" | "adjust" | "state" | null;
-type Tab = "payments" | "schedule" | "notes" | "history" | "details";
+type Panel = "promise" | "note" | "adjust" | "state" | null;
+type Tab = "overview" | "payments" | "schedule" | "customer" | "vehicle" | "notes" | "history";
 const METHODS = [["cash", "Cash"], ["check", "Check"], ["card", "Card (taken elsewhere)"], ["transfer", "Transfer"], ["other", "Other"]] as const;
 const METHOD_WORD: Record<string, string> = { cash: "cash", check: "check", card: "card", transfer: "transfer", other: "other" };
 
@@ -24,58 +27,68 @@ function when(ms: number) {
 export default function LoanDetailView({ detail, schedule, staff, today, openPay }: { detail: LoanDetail; schedule: ScheduleRow[]; staff: string[]; today: string; openPay: boolean }) {
   const { loan } = detail;
   const router = useRouter();
-  const [panel, setPanel] = useState<Panel>(openPay ? "pay" : null);
-  const [tab, setTab] = useState<Tab>("payments");
+  const [panel, setPanel] = useState<Panel>(null);
+  const [paying, setPaying] = useState(openPay);
+  const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<Tab>("overview");
   const [flash, setFlash] = useState<string | null>(null);
   const isOpen = loan.state === "active" || loan.state === "on_hold";
   const done = (message?: string) => { setFlash(message ?? null); setPanel(null); router.refresh(); };
+  const financed = loan.startingCents + loan.adjustmentCents;
+  const pct = financed > 0 ? (loan.paidCents / financed) * 100 : 0;
+  const first = schedule.find((r) => r.state !== "paid");
 
-  useEffect(() => { if (openPay) document.getElementById("take-payment")?.scrollIntoView({ block: "center" }); }, [openPay]);
+  const tabs: [Tab, string][] = [["overview", "Overview"], ["payments", "Payment History"], ["schedule", "Payment Schedule"], ["customer", "Customer Information"], ["vehicle", "Vehicle Information"], ["notes", "Notes"], ["history", "Activity"]];
+  const MORE: [Panel, string][] = [["promise", "Add promise to pay"], ["note", "Add note"], ["adjust", "Fix balance"], ["state", "Hold or close account"]];
 
   return (
-    <div className="max-w-4xl">
-      <div className="panel p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="page-title">{loan.customerName}</h1>
-            <p className="mt-1 text-muted">
-              {loan.vehicle}{loan.vinEnding ? `, VIN ends ${loan.vinEnding}` : ""}{loan.stockNumber ? `, stock ${loan.stockNumber}` : ""}
+    <div className="space-y-5">
+      <p className="text-sm"><Link href="/loans" className="inline-flex items-center gap-1 font-medium text-[var(--f-muted)] hover:text-[var(--f-ink)]"><Icon name="chevron" className="size-4 rotate-180" />Financing Accounts</Link></p>
+
+      <section className="f-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3"><h1 className="page-title !text-[1.65rem]">{loan.customerName}</h1><Badge tone={loan.tone}>{loan.word}</Badge></div>
+            <p className="mt-1 text-[var(--f-muted)]"><span className="num font-medium text-[var(--f-ink)]">{loan.accountNo}</span> · {loan.vehicle}</p>
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[#475467]">
+              {loan.phone && <a className="inline-flex items-center gap-1.5 hover:text-[var(--f-ink)]" href={`tel:${loan.phone}`}><Icon name="phone" className="size-4" />{loan.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}</a>}
+              {loan.email && <a className="inline-flex items-center gap-1.5 hover:text-[var(--f-ink)]" href={`mailto:${loan.email}`}><Icon name="mail" className="size-4" />{loan.email}</a>}
             </p>
-            {loan.phone && <p className="mt-1"><a className="font-semibold text-azure underline" href={`tel:${loan.phone}`}>{loan.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}</a></p>}
           </div>
-          <ToneChip tone={loan.tone} big>{loan.word}</ToneChip>
+          <div className="flex items-center gap-2">
+            {isOpen && <button type="button" className="btn btn-primary !h-10" onClick={() => setPaying(true)}><Icon name="payments" className="size-4" />Record Payment</button>}
+            <div className="relative">
+              <button type="button" className="btn !h-10" aria-expanded={more} aria-haspopup="menu" onClick={() => setMore((v) => !v)}>More Actions<Icon name="chevronDown" className="size-4" /></button>
+              {more && (
+                <div role="menu" className="absolute right-0 top-12 z-30 w-60 overflow-hidden rounded-xl border border-[var(--f-line)] bg-white py-1 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.2)]">
+                  {MORE.filter(([p]) => isOpen || p === "note" || p === "state").map(([p, label]) => <button key={label} role="menuitem" type="button" className="block w-full px-4 py-2 text-left text-sm hover:bg-[#f9fafb]" onClick={() => { setPanel(p); setMore(false); }}>{label}</button>)}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-        {loan.state === "on_hold" || loan.state === "closed" || loan.state === "repossessed" ? (
-          loan.stateNote && <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[15px] ring-1 ring-line">Why: {loan.stateNote}</p>
-        ) : null}
+        {(loan.state === "on_hold" || loan.state === "closed" || loan.state === "repossessed") && loan.stateNote && <p className="mt-4 rounded-lg bg-[#f6f7f9] px-3 py-2 text-sm">Why: {loan.stateNote}</p>}
+        {flash && <p role="status" className="mt-4 rounded-lg bg-[var(--f-green-soft)] px-3 py-2 text-sm font-medium text-[var(--f-green)]">{flash}</p>}
 
-        <dl className="mt-5 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-paper p-4"><dt className="text-sm text-muted">Behind</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{dollars(loan.money.lateCents)}</dd></div>
-          <div className="rounded-xl bg-paper p-4"><dt className="text-sm text-muted">Next payment</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{loan.money.next ? dollars(loan.money.next.cents) : "None"}</dd>{loan.money.next && <p className="text-sm text-muted">{dayText(loan.money.next.due)}</p>}</div>
-          <div className="rounded-xl bg-paper p-4"><dt className="text-sm text-muted">Left to pay</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{dollars(loan.money.leftCents)}</dd></div>
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[var(--f-line)] pt-5 md:grid-cols-3 xl:grid-cols-6">
+          {([["Financed amount", dollars(financed)], ["Outstanding balance", dollars(loan.money.leftCents)], ["Total paid", dollars(loan.paidCents)],
+            ["Past due", loan.money.lateCents ? dollars(loan.money.lateCents) : "$0.00"], ["Next installment", loan.money.next ? dollars(loan.money.next.cents) : "None"], ["Next due date", loan.money.next ? dayText(loan.money.next.due) : "None"]] as [string, string][]).map(([k, v], i) => (
+            <div key={k}><dt className="text-[13px] text-[var(--f-muted)]">{k}</dt><dd className={`num mt-0.5 text-[19px] font-semibold tracking-tight ${i === 3 && loan.money.lateCents ? "text-[var(--f-red-text)]" : ""}`}>{v}</dd></div>
+          ))}
         </dl>
-
+        <div className="mt-5">
+          <div className="mb-1.5 flex justify-between text-[13px] text-[var(--f-muted)]"><span>Repayment progress</span><span className="num">{Math.round(pct)}% paid</span></div>
+          <Progress pct={pct} label="Repayment progress" />
+        </div>
         {loan.promise && (
-          <p className={`mt-3 text-[15px] ${!loan.promise.kept && loan.promise.promisedFor < today ? "font-semibold text-signal-dark" : "text-muted"}`}>
-            Promised {dollars(loan.promise.amountCents)} by {dayShort(loan.promise.promisedFor)}
-            {loan.promise.kept ? " · a payment came in" : loan.promise.promisedFor < today ? " · no payment since" : ""}
+          <p className={`mt-4 text-sm ${!loan.promise.kept && loan.promise.promisedFor < today ? "font-semibold text-[var(--f-red-text)]" : "text-[var(--f-muted)]"}`}>
+            Promise to pay {dollars(loan.promise.amountCents)} by {dayShort(loan.promise.promisedFor)}{loan.promise.kept ? " · a payment came in" : loan.promise.promisedFor < today ? " · no payment since" : ""}
           </p>
         )}
-
-        {flash && <p role="status" className="mt-3 rounded-lg bg-go-soft px-3 py-2 font-medium text-go">{flash}</p>}
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {isOpen && <button type="button" className="btn btn-primary" onClick={() => setPanel(panel === "pay" ? null : "pay")}>Take payment</button>}
-          {isOpen && <button type="button" className="btn" onClick={() => setPanel(panel === "promise" ? null : "promise")}>Add promise</button>}
-          <button type="button" className="btn" onClick={() => setPanel(panel === "note" ? null : "note")}>Add note</button>
-          <button type="button" className="btn" onClick={() => setPanel(panel === "adjust" ? null : "adjust")}>Fix balance</button>
-          <button type="button" className="btn" onClick={() => setPanel(panel === "state" ? null : "state")}>Hold or close</button>
-        </div>
-      </div>
+      </section>
 
       {panel && (
-        <div id="take-payment" className="panel mt-4 p-5">
-          {panel === "pay" && <TakePayment detail={detail} staff={staff} today={today} onDone={done} />}
+        <div id="take-payment" className="f-card p-5">
           {panel === "promise" && <PromiseForm loanId={loan.id} today={today} onDone={done} />}
           {panel === "note" && <NoteForm loanId={loan.id} onDone={done} />}
           {panel === "adjust" && <AdjustForm detail={detail} onDone={done} />}
@@ -83,109 +96,60 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
         </div>
       )}
 
-      <div role="tablist" aria-label="Loan details" className="mt-6 flex flex-wrap gap-2">
-        {([["payments", "Payments"], ["schedule", "Schedule"], ["notes", "Notes and promises"], ["history", "History"], ["details", "Details"]] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`btn ${tab === id ? "btn-primary" : ""}`}>{label}</button>
-        ))}
+      <div role="tablist" aria-label="Account sections" className="f-tabs overflow-x-auto">
+        {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="whitespace-nowrap">{label}</button>)}
       </div>
 
-      <div className="panel mt-3 overflow-x-auto">
+      <div className="f-card overflow-x-auto">
+        {tab === "overview" && (
+          <div className="grid gap-px bg-[var(--f-line)] lg:grid-cols-2">
+            <div className="bg-white p-5"><h2 className="section-title mb-3">Financing terms</h2><Terms detail={detail} /></div>
+            <div className="bg-white p-5"><h2 className="section-title mb-3">Next payment</h2>
+              {first ? <p className="text-sm"><span className="num text-2xl font-semibold">{dollars(first.cents - first.paidCents)}</span><span className="ml-2 text-[var(--f-muted)]">{first.state === "late" ? "overdue since" : "due"} {dayText(first.due)}</span></p> : <p className="text-[var(--f-muted)]">Nothing left to pay.</p>}
+              <h2 className="section-title mb-2 mt-6">Recent payments</h2>
+              {detail.payments.length === 0 ? <p className="text-sm text-[var(--f-muted)]">No payments recorded yet.</p> : (
+                <ul className="divide-y divide-[var(--f-line)] text-sm">{detail.payments.slice(0, 4).map((p) => (
+                  <li key={p.id} className="flex items-center justify-between py-2"><span className={p.voidedAt ? "text-[var(--f-muted)] line-through" : ""}>{dayShort(p.paidOn)} · <span className="capitalize">{p.method}</span></span><span className={`num font-medium ${p.voidedAt ? "text-[var(--f-muted)] line-through" : ""}`}>{dollars(p.amountCents)}</span></li>
+                ))}</ul>
+              )}
+            </div>
+          </div>
+        )}
         {tab === "payments" && <Payments detail={detail} onChange={done} />}
         {tab === "schedule" && <Schedule rows={schedule} />}
+        {tab === "customer" && <Defs rows={[["Name", loan.customerName], ["Phone", loan.phone ?? "Not entered"], ["Email", loan.email ?? "Not entered"], ["Official system", `${loan.officialSystem}${loan.officialAccount ? `, account ${loan.officialAccount}` : ""}`]]} />}
+        {tab === "vehicle" && <Defs rows={[["Vehicle", loan.vehicle], ["VIN", loan.vin ?? (loan.vinEnding ? `Ends ${loan.vinEnding}` : "Not entered")], ["Stock number", loan.stockNumber ?? "Not entered"], ["Contract date", loan.contractDate ? dayText(loan.contractDate) : "Not entered"]]} />}
         {tab === "notes" && <NotesAndPromises detail={detail} />}
         {tab === "history" && <History detail={detail} />}
-        {tab === "details" && <Details detail={detail} />}
       </div>
 
-      <p className="mt-4 text-sm text-muted">
-        Tracked balance. The official balance is in {loan.officialSystem}{loan.officialAccount ? ` (account ${loan.officialAccount})` : ""}. If the two ever differ, use Fix balance and say why.
-      </p>
+      <p className="text-[13px] text-[var(--f-muted)]">Tracked balance. The official balance is in {loan.officialSystem}{loan.officialAccount ? ` (account ${loan.officialAccount})` : ""}. If the two ever differ, use More Actions, Fix balance, and say why.</p>
+
+      <RecordPaymentSheet open={paying} onClose={() => setPaying(false)} onDone={() => router.refresh()} staff={staff} today={today} initialId={loan.id}
+        accounts={[{ id: loan.id, name: loan.customerName, accountNo: loan.accountNo, vehicle: loan.vehicle, leftCents: loan.money.leftCents, nextCents: loan.money.next?.cents ?? null, lateCents: loan.money.lateCents }]} />
     </div>
   );
 }
 
-function Err({ text }: { text: string | null }) {
-  return text ? <p role="alert" className="mt-3 rounded-lg bg-signal-soft px-3 py-2 font-medium text-signal-dark">{text}</p> : null;
+function Defs({ rows }: { rows: [string, string][] }) {
+  return <dl className="divide-y divide-[var(--f-line)]">{rows.map(([k, v]) => <div key={k} className="flex flex-wrap gap-x-4 px-5 py-3 text-sm"><dt className="w-48 text-[var(--f-muted)]">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>;
 }
 
-function TakePayment({ detail, staff, today, onDone }: { detail: LoanDetail; staff: string[]; today: string; onDone: (m?: string) => void }) {
-  const { loan } = detail;
-  // One id per form, made when it opens. Pressing the button twice sends the same id, so only one payment is recorded.
-  const [requestId] = useState(() => crypto.randomUUID());
-  const [f, setF] = useState({ amount: "", paidOn: today, method: "cash", reference: "", takenBy: staff[0] ?? "Other", otherName: "", note: "" });
-  const [confirming, setConfirming] = useState(false);
-  const [oldOk, setOldOk] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ paymentId: string; receiptNo: number } | null>(null);
-  const [pending, start] = useTransition();
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setF({ ...f, [k]: e.target.value }); setConfirming(false); };
-  const daysBack = Math.round((+new Date(`${today}T00:00:00Z`) - +new Date(`${f.paidOn || today}T00:00:00Z`)) / 86_400_000);
-  const takenBy = f.takenBy === "Other" ? f.otherName.trim() : f.takenBy;
-  const amountNum = Number(f.amount.replace(/[$,\s]/g, ""));
-  const needsRef = f.method === "check" || f.method === "card" || f.method === "transfer";
+function Terms({ detail }: { detail: LoanDetail }) {
+  const l = detail.loan;
+  const freq = FREQUENCIES.find((f) => f.value === l.frequency)?.label ?? l.frequency;
+  const rows: [string, string][] = [
+    ["Payment", `${dollars(l.paymentCents)}, ${freq.toLowerCase()}${l.semimonthlyDays ? ` (the ${l.semimonthlyDays[0]}th and ${l.semimonthlyDays[1]}th)` : ""}`],
+    ["First payment expected", dayText(l.firstDue)],
+    ["Owed when added", `${dollars(l.startingCents)} as of ${dayText(l.balanceAsOf)}`],
+    ["Balance changes", l.adjustmentCents ? `${l.adjustmentCents > 0 ? "+" : ""}${dollars(l.adjustmentCents)}` : "None"],
+    ["Behind when added", l.behindAtStartCents ? `${dollars(l.behindAtStartCents)} since ${dayText(l.behindSince)}` : "Not behind"],
+  ];
+  return <dl className="space-y-2 text-sm">{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt className="text-[var(--f-muted)]">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl>;
+}
 
-  const quick = (cents: number | null | undefined) => cents && cents > 0 ? (
-    <button type="button" className="btn btn-sm" onClick={() => { setF({ ...f, amount: (cents / 100).toFixed(2) }); setConfirming(false); }}>{dollars(cents)}</button>
-  ) : null;
-
-  const go = () => start(async () => {
-    setError(null);
-    const r = await takePaymentAction({ loanId: loan.id, amount: f.amount, paidOn: f.paidOn, method: f.method, reference: f.reference, takenBy, note: f.note, requestId, confirmedOld: oldOk });
-    if (r.ok && r.paymentId && r.receiptNo) setSaved({ paymentId: r.paymentId, receiptNo: r.receiptNo });
-    else if (!r.ok) { setError(r.error); setConfirming(false); }
-  });
-
-  if (saved) {
-    return (
-      <div>
-        <p className="text-lg font-semibold text-go">Payment recorded. Receipt {saved.receiptNo}.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Link className="btn btn-primary" href={`/loans/${loan.id}/receipt/${saved.paymentId}`}>Print receipt</Link>
-          <button type="button" className="btn" onClick={() => onDone(`Payment recorded (receipt ${saved.receiptNo}).`)}>Done</button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!confirming) setConfirming(true); else go(); }}>
-      <h2 className="section-title">Take payment</h2>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="field">Amount ($)
-          <input className="input" value={f.amount} onChange={set("amount")} inputMode="decimal" autoComplete="off" required autoFocus />
-          <span className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">Quick fill:
-            {quick(loan.money.next?.cents)}{loan.money.lateCents > 0 && loan.money.lateCents !== loan.money.next?.cents ? quick(loan.money.lateCents) : null}
-            {quick(loan.money.leftCents)}
-          </span>
-        </label>
-        <label className="field">Date paid<input type="date" className="input" value={f.paidOn} max={today} onChange={set("paidOn")} required /></label>
-        <label className="field">How<select className="input" value={f.method} onChange={set("method")}>{METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <label className="field">{f.method === "check" ? "Check number" : needsRef ? "Confirmation number" : "Reference (optional)"}<input className="input" value={f.reference} onChange={set("reference")} required={needsRef} autoComplete="off" /></label>
-        <label className="field">Taken by
-          <select className="input" value={f.takenBy} onChange={set("takenBy")}>{[...staff, "Other"].map((s) => <option key={s}>{s}</option>)}</select>
-        </label>
-        {f.takenBy === "Other" && <label className="field">Name<input className="input" value={f.otherName} onChange={set("otherName")} required autoComplete="off" /></label>}
-        <label className="field sm:col-span-2">Note (optional)<input className="input" value={f.note} onChange={set("note")} autoComplete="off" /></label>
-      </div>
-      {daysBack > 30 && (
-        <label className="mt-3 flex items-center gap-2 rounded-lg bg-sun-soft px-3 py-2 text-[15px]">
-          <input type="checkbox" checked={oldOk} onChange={(e) => setOldOk(e.target.checked)} /> Yes, this payment really was {daysBack} days ago.
-        </label>
-      )}
-      <Err text={error} />
-      {confirming ? (
-        <div className="mt-4 rounded-xl bg-azure-soft p-4 ring-1 ring-azure/30">
-          <p className="text-lg font-semibold">Record {Number.isFinite(amountNum) ? dollars(Math.round(amountNum * 100)) : f.amount} {METHOD_WORD[f.method]} from {loan.customerName}?</p>
-          <div className="mt-3 flex gap-2">
-            <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Saving..." : "Yes, record it"}</button>
-            <button type="button" className="btn" disabled={pending} onClick={() => setConfirming(false)}>Back</button>
-          </div>
-        </div>
-      ) : (
-        <button type="submit" className="btn btn-primary mt-4">Review payment</button>
-      )}
-    </form>
-  );
+function Err({ text }: { text: string | null }) {
+  return text ? <p role="alert" className="mt-3 rounded-lg bg-signal-soft px-3 py-2 font-medium text-signal-dark">{text}</p> : null;
 }
 
 function PromiseForm({ loanId, today, onDone }: { loanId: string; today: string; onDone: (m?: string) => void }) {
