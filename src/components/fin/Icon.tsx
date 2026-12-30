@@ -6,6 +6,7 @@ const PATHS: Record<string, string> = {
   alert: "M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
   title: "M8 3h6l5 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm5 0v6h6M9 13h6M9 17h4",
   reports: "M4 20V10m6 10V4m6 16v-7m4 7H2",
+  billing: "M6 3h12a1 1 0 0 1 1 1v17l-3-2-2 2-2-2-2 2-2-2-3 2V4a1 1 0 0 1 1-1Zm2 5h8M8 12h8M8 16h4",
   switch: "M7 7h13l-3-3m3 13H7l3 3",
   user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 8 0 0 1 16 0",
   logout: "M15 17l5-5-5-5M20 12H9m4 9H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7",

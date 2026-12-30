@@ -563,6 +563,18 @@ alter table bhph_portal_users add column if not exists reset_sent_at timestamptz
 alter table bhph_portal_users add column if not exists reset_window_start timestamptz;
 alter table bhph_portal_users add column if not exists reset_sends integer not null default 0;
 alter table bhph_portal_users add column if not exists pw_version integer not null default 0;
+-- v43: the monthly bill for the Auto One Finance software (one row per month)
+create table if not exists fin_invoices (
+  period text primary key,
+  number text not null,
+  cents integer not null,
+  status text not null default 'due',
+  paid_at timestamptz,
+  method text,
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table fin_invoices enable row level security;
 `;
 
 export async function setupDatabase(): Promise<void> {

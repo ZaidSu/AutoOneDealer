@@ -274,3 +274,6 @@ Vercel settings: `PAY_ZELLE` (email or phone Zelle goes to) and `PAY_CASHAPP` (t
 
 ### Customer portal: forgot password (update 154)
 On the sign-in page, "Forgot password?" asks for the phone number and texts a 6-digit code (works 10 minutes, 5 wrong tries, one code a minute, 5 an hour). The answer is the same whether or not the number has a sign-in. The code is stored only as a hash and blanked in the Texts history after sending. A new password signs out every other device (`pw_version`) and clears a lockout. Customers who never made a password use their invite link; staff can always make a new link (More Actions, Customer sign-in).
+
+### Finance billing page (update 155)
+Sidebar "Billing" (`/finance/billing`): $20.99 a month, taken on the 1st, billed by Nawra Technologies. One invoice per month is made automatically from the first bill month (`FIN_FIRST_MONTH` = 2027-01 in `lib/bhph/finbill-core.ts`, with `FIN_MONTHLY_CENTS`). Each invoice opens a printable page (Print / Save PDF). The developer account can mark a bill paid or not paid; nothing here charges a card by itself.

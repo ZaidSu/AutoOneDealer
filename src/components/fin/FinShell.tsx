@@ -21,9 +21,13 @@ const NAV = [
     { href: "/loans?view=late", label: "Past-Due Accounts", icon: "alert", match: "/loans?view=late" },
     { href: "/reports", label: "Reports", icon: "reports" },
   ] },
+  { heading: "Account", items: [
+    { href: "/finance/billing", label: "Billing", icon: "billing" },
+  ] },
 ] as const;
 
 const TITLES: [RegExp, string, { label: string; href: string } | null][] = [
+  [/^\/finance\/billing/, "Billing", null],
   [/^\/finance/, "Overview", { label: "New Financing Account", href: "/loans/new" }],
   [/^\/loans\/new/, "New Financing Account", null],
   [/^\/loans\/[^/]+\/receipt/, "Receipt", null],
@@ -55,6 +59,7 @@ export default function FinShell({ children }: { children: React.ReactNode }) {
   const first = (me?.name ?? "").trim().split(/\s+/)[0] ?? "";
   const isActive = (href: string) => {
     if (href === "/loans?view=late") return pathname === "/loans" && view === "late";
+    if (href === "/finance") return pathname === "/finance";
     if (href === "/loans") return pathname.startsWith("/loans") && !(pathname === "/loans" && view === "late");
     return pathname === href || pathname.startsWith(href + "/");
   };
@@ -63,9 +68,9 @@ export default function FinShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="fin flex min-h-dvh">
       {drawer && <button type="button" aria-label="Close menu" className="f-overlay lg:hidden" onClick={() => setDrawer(false)} />}
-      <aside className={`f-sidebar fixed inset-y-0 left-0 z-[62] flex w-[272px] flex-col border-r border-[var(--f-line)] bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-dvh lg:translate-x-0 ${w} ${drawer ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--f-line)] px-4">
-          <Link href="/finance" aria-label="Auto One Finance overview">{mini ? <Wordmark /> : <Wordmark sub="Auto One Finance" />}</Link>
+      <aside className={`print:hidden f-sidebar fixed inset-y-0 left-0 z-[62] flex w-[272px] flex-col border-r border-[var(--f-line)] bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-30 lg:h-dvh lg:translate-x-0 ${w} ${drawer ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className={`flex h-16 shrink-0 items-center justify-between border-b border-[var(--f-line)] px-4 ${mini ? "lg:justify-center lg:px-0" : ""}`}>
+          <Link href="/finance" aria-label="Auto One Finance overview"><Wordmark sub="Auto One Finance" iconOnlyOnLarge={mini} /></Link>
           <button type="button" className="btn btn-ghost !size-8 !p-0 f-lg-hide" onClick={() => setDrawer(false)} aria-label="Close menu"><Icon name="close" /></button>
         </div>
         <nav aria-label="Finance" className="flex-1 overflow-y-auto px-3 py-4">
@@ -106,7 +111,7 @@ export default function FinShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="f-header sticky top-0 z-40 flex h-16 shrink-0 items-center gap-3 border-b border-[var(--f-line)] bg-white/95 px-4 backdrop-blur sm:px-6">
+        <header className="print:hidden f-header sticky top-0 z-40 flex h-16 shrink-0 items-center gap-3 border-b border-[var(--f-line)] bg-white/95 px-4 backdrop-blur sm:px-6">
           <button type="button" className="btn btn-ghost !size-10 !p-0 f-lg-hide" onClick={() => setDrawer(true)} aria-label="Open menu"><Icon name="menu" /></button>
           <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 text-sm text-[var(--f-muted)] md:flex">
             <Link href="/finance" className="hover:text-[var(--f-ink)]">Finance</Link><Icon name="chevron" className="size-4" /><span className="truncate font-medium text-[var(--f-ink)]">{title}</span>
