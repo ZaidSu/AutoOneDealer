@@ -503,6 +503,41 @@ alter table bhph_promises enable row level security;
 alter table bhph_notes enable row level security;
 alter table bhph_events enable row level security;
 alter table bhph_staff enable row level security;
+-- v39: paper titles (8 folders, check out / in) and their history
+create table if not exists bhph_titles (
+  id uuid primary key default gen_random_uuid(),
+  vin text,
+  vin_ending text not null,
+  year integer,
+  make text,
+  model text,
+  state text,
+  brand text,
+  stock_number text,
+  folder smallint not null check (folder between 1 and 8),
+  note text,
+  owner_on_title text,
+  lienholder text,
+  checked_out_to text,
+  checked_out_at timestamptz,
+  checked_out_reason text,
+  released_on date,
+  released_to text,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists bhph_titles_vin on bhph_titles (vin) where vin is not null;
+create index if not exists bhph_titles_ending on bhph_titles (vin_ending);
+create table if not exists bhph_title_events (
+  id bigint generated always as identity primary key,
+  title_id uuid not null references bhph_titles(id),
+  event text not null check (event in ('added','moved','checked_out','checked_in','released','edited')),
+  detail text,
+  actor text,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_title_events_title on bhph_title_events (title_id, created_at desc);
+alter table bhph_titles enable row level security;
+alter table bhph_title_events enable row level security;
 `;
 
 export async function setupDatabase(): Promise<void> {

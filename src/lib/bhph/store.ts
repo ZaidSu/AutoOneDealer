@@ -4,6 +4,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { readyDb } from "@/lib/db";
 import { loanStatus, statusWord, todayInTexas, type Freq, type LoanStatus, type LoanTerms, type Tone } from "./loan-math";
 import { dollars } from "./money";
+import { moveTitleForNewLoan } from "./titles-store";
 
 export type LoanState = "active" | "on_hold" | "paid_off" | "repossessed" | "closed";
 export type PayMethod = "cash" | "check" | "card" | "transfer" | "other";
@@ -213,6 +214,7 @@ export async function createLoan(l: NewLoan, by: string): Promise<{ ok: true; id
         ${l.paymentCents}, ${l.frequency}, ${l.semimonthlyDays}, ${l.firstDue}, ${l.behindAtStartCents}, ${l.behindSince}, ${l.officialSystem}, ${l.officialAccount}, ${by})
       returning id`;
     await log(tx, row.id as string, "added", `Added with ${dollars(l.startingCents)} owed, ${dollars(l.paymentCents)} payments`, by);
+    await moveTitleForNewLoan(tx, { vin: l.vin, vinEnding: l.vinEnding }, by);
     return row.id as string;
   });
   return { ok: true, id };
@@ -347,4 +349,17 @@ export function summarize(loans: Loan[], today: string) {
   const unreleased = loans.filter((l) => l.state === "active" && l.money.leftCents === 0);
   const brokenPromises = active.filter((l) => l.promise && !l.promise.kept && l.promise.promisedFor < today);
   return { open, active, late, dueToday, dueWeek, unreleased, brokenPromises };
+}
+
+export type ReportPaymentRow = { receiptNo: number; paidOn: string; customerName: string; vehicle: string; amountCents: number; method: string; reference: string | null; takenBy: string; voided: boolean; voidReason: string | null };
+
+/** Every payment (voided ones are marked) with its day in the range. Used by the reports page and the CSV file. */
+export async function paymentsBetween(from: string, to: string): Promise<ReportPaymentRow[]> {
+  const sql = await readyDb();
+  if (!sql) return [];
+  const rows = await sql`select p.receipt_no, p.paid_on::text as paid_on, l.customer_name, l.vehicle, p.amount_cents, p.method, p.reference, p.taken_by, p.voided_at, p.void_reason
+    from bhph_payments p join bhph_loans l on l.id = p.loan_id
+    where p.paid_on >= ${from} and p.paid_on <= ${to} order by p.paid_on desc, p.receipt_no desc`;
+  return rows.map((r) => ({ receiptNo: n(r.receipt_no), paidOn: r.paid_on as string, customerName: r.customer_name as string, vehicle: r.vehicle as string, amountCents: n(r.amount_cents),
+    method: r.method as string, reference: (r.reference as string) ?? null, takenBy: r.taken_by as string, voided: Boolean(r.voided_at), voidReason: (r.void_reason as string) ?? null }));
 }

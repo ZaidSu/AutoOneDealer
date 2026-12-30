@@ -181,7 +181,12 @@ included, past bills, and documents. The owner pays by card on Stripe's own page
   Social Security, license, card or bank numbers are stored (notes with such numbers are refused).
 - Tables: `bhph_loans`, `bhph_payments`, `bhph_adjustments`, `bhph_promises`, `bhph_notes`, `bhph_events`, `bhph_staff`
   (the "Taken by" list: Zach, Steve, Abdul). Schema version 38.
-- Not built yet: Titles, payoff steps and title release, weekly CSV export.
+- **Titles** (`/titles`): the 8 paper-title folders. Search by last 6, check out and in, move, release, full history. Adding a loan
+  moves its title to folder 8. "Import titles file" reads the titles CSV (running it twice adds nothing new). Tables
+  `bhph_titles`, `bhph_title_events` (schema 39).
+- **Reports** (`/reports`): collected by day, how paid and who took it; how late (aging); late list; CSV downloads from
+  `/api/bhph/export/{payments,loans,late,titles}` (owner/manager/developer only; text that starts with = + - @ is made safe for Excel).
+- Not built yet: Square online payments, text reminders, autopay.
 
 ## Features
 

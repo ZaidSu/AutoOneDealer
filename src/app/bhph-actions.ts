@@ -176,3 +176,90 @@ export async function setLoanStateAction(loanId: string, to: string, note: strin
   const r = await store.setLoanState(loanId, to as store.LoanState, why || null, staff.email);
   return r.ok ? { ok: true, message: "Saved." } : fail(r.error);
 }
+
+// ---- Titles ----
+import { cleanEnding, fullVinOrNull, parseTitlesCsv } from "@/lib/bhph/titles-core";
+import * as titles from "@/lib/bhph/titles-store";
+
+const actor = (s: { email: string }) => s.email;
+const folderOf = (v: unknown) => { const f = Number(v); return Number.isInteger(f) && f >= 1 && f <= 8 ? f : null; };
+
+export type NewTitleInput = { vin: string; vinEnding: string; year: string; make: string; model: string; state: string; brand: string; stockNumber: string; folder: string; note: string; ownerOnTitle: string; lienholder: string };
+
+export async function addTitleAction(i: NewTitleInput): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  const rawVin = clean(i.vin, 30);
+  const vin = rawVin ? fullVinOrNull(rawVin) : null;
+  if (rawVin && !vin) return fail("That VIN doesn't look right. A VIN is 17 letters and numbers (no I, O or Q). Leave it blank if you only know the last 6.");
+  const vinEnding = vin ? vin.slice(-6) : cleanEnding(i.vinEnding);
+  if (vinEnding.length < 4) return fail("Enter the VIN, or at least the last 6 of it.");
+  const folder = folderOf(i.folder);
+  if (!folder) return fail("Pick a folder.");
+  const year = Number(i.year);
+  if (i.year && !(year >= 1950 && year <= 2100)) return fail("The year should be 4 digits, like 2018.");
+  const opt = (v: string, max: number) => clean(v, max) || null;
+  const r = await titles.addTitle({ vin, vinEnding, year: i.year ? year : null, make: opt(i.make, 40), model: opt(i.model, 60), state: opt(i.state, 30), brand: opt(i.brand, 40),
+    stockNumber: opt(i.stockNumber, 30), folder, note: opt(i.note, 300), ownerOnTitle: opt(i.ownerOnTitle, 80), lienholder: opt(i.lienholder, 80) }, actor(staff));
+  return r.ok ? { ok: true, id: r.id } : fail(r.error);
+}
+
+export async function importTitlesAction(text: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (String(text).length > 400_000) return fail("That file is too big to be the titles list.");
+  const parsed = parseTitlesCsv(String(text));
+  if (parsed.rows.length === 0) return fail(parsed.errors[0] ?? "No titles found in that file.");
+  const r = await titles.importTitles(parsed.rows, actor(staff));
+  const bad = parsed.errors.length ? ` ${parsed.errors.length} line(s) were skipped: ${parsed.errors.slice(0, 3).join(" ")}` : "";
+  return { ok: true, message: `Added ${r.added} titles. ${r.skipped} were already filed.${bad}` };
+}
+
+export async function moveTitleAction(id: string, folder: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  const f = folderOf(folder);
+  if (!f || !UUID.test(id)) return fail("Pick a folder.");
+  const r = await titles.moveTitle(id, f, actor(staff));
+  return r.ok ? { ok: true } : fail(r.error);
+}
+
+export async function checkOutTitleAction(id: string, to: string, reason: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  const who = clean(to, 80), why = clean(reason, 200);
+  if (!UUID.test(id)) return fail("That title isn't there anymore.");
+  if (!who) return fail("Who is taking it?");
+  if (!why) return fail("Why is it going out?");
+  const r = await titles.checkOutTitle(id, who, why, actor(staff));
+  return r.ok ? { ok: true, message: `Checked out to ${who}. Put a sheet with their name and today's date in its place.` } : fail(r.error);
+}
+
+export async function checkInTitleAction(id: string, folder: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  const f = folderOf(folder);
+  if (!f || !UUID.test(id)) return fail("Pick the folder it goes back into.");
+  const r = await titles.checkInTitle(id, f, actor(staff));
+  return r.ok ? { ok: true, message: "Checked in." } : fail(r.error);
+}
+
+export async function releaseTitleAction(id: string, to: string, on: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  const who = clean(to, 80);
+  if (!UUID.test(id)) return fail("That title isn't there anymore.");
+  if (!who) return fail("Who is it released to?");
+  if (!isDay(on) || on > todayInTexas()) return fail("Pick the day it was released (not a future day).");
+  const r = await titles.releaseTitle(id, who, on, actor(staff));
+  return r.ok ? { ok: true, message: "Released." } : fail(r.error);
+}
+
+export async function editTitleAction(id: string, f: { note: string; brand: string; ownerOnTitle: string; lienholder: string; state: string; stockNumber: string }): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(id)) return fail("That title isn't there anymore.");
+  const opt = (v: string, max: number) => clean(v, max) || null;
+  const r = await titles.editTitle(id, { note: opt(f.note, 300), brand: opt(f.brand, 40), ownerOnTitle: opt(f.ownerOnTitle, 80), lienholder: opt(f.lienholder, 80), state: opt(f.state, 30), stockNumber: opt(f.stockNumber, 30) }, actor(staff));
+  return r.ok ? { ok: true, message: "Saved." } : fail(r.error);
+}

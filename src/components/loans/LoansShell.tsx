@@ -10,6 +10,8 @@ type Me = { name: string; roleLabel: string; dealershipName: string };
 const LINKS = [
   { href: "/loans", label: "Loans", match: (p: string) => p === "/loans" || (p.startsWith("/loans/") && p !== "/loans/new") },
   { href: "/loans/new", label: "+ Add loan", match: (p: string) => p === "/loans/new" },
+  { href: "/titles", label: "Titles", match: (p: string) => p.startsWith("/titles") },
+  { href: "/reports", label: "Reports", match: (p: string) => p.startsWith("/reports") },
 ];
 
 export default function LoansShell({ children }: { children: React.ReactNode }) {
