@@ -25,14 +25,14 @@ function when(ms: number) {
   return new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 }
 
-export default function LoanDetailView({ detail, schedule, staff, today, openPay }: { detail: LoanDetail; schedule: ScheduleRow[]; staff: string[]; today: string; openPay: boolean }) {
+export default function LoanDetailView({ detail, schedule, staff, today, openPay, portalNote }: { detail: LoanDetail; schedule: ScheduleRow[]; staff: string[]; today: string; openPay: boolean; portalNote?: "sent" | "failed" }) {
   const { loan } = detail;
   const router = useRouter();
   const [panel, setPanel] = useState<Panel>(null);
   const [paying, setPaying] = useState(openPay);
   const [more, setMore] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(portalNote === "sent" ? "Account added. A text with a link to create a password was sent to the customer." : null);
   const isOpen = loan.state === "active" || loan.state === "on_hold";
   const done = (message?: string) => { setFlash(message ?? null); setPanel(null); router.refresh(); };
   const financed = loan.startingCents + loan.adjustmentCents;
@@ -69,6 +69,7 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
           </div>
         </div>
         {(loan.state === "on_hold" || loan.state === "closed" || loan.state === "repossessed") && loan.stateNote && <p className="mt-4 rounded-lg bg-[#f6f7f9] px-3 py-2 text-sm">Why: {loan.stateNote}</p>}
+        {portalNote === "failed" && <p role="alert" className="mt-4 rounded-lg bg-[var(--f-amber-soft)] px-3 py-2 text-sm font-medium text-[#7a2e0e]">Account added, but the text with the password link did not go out. Open More Actions, then Customer sign-in, to make a link and send it another way.</p>}
         {flash && <p role="status" className="mt-4 rounded-lg bg-[var(--f-green-soft)] px-3 py-2 text-sm font-medium text-[var(--f-green)]">{flash}</p>}
 
         <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[var(--f-line)] pt-5 md:grid-cols-3 xl:grid-cols-6">

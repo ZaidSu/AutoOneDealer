@@ -10,7 +10,7 @@ import { dayText } from "@/lib/bhph/money";
 export default function AddLoanForm({ today }: { today: string }) {
   const router = useRouter();
   const [f, setF] = useState({
-    customerName: "", phone: "", email: "", vehicle: "", vin: "", contractDate: "",
+    customerName: "", phone: "", email: "", vehicle: "", vin: "", contractDate: "", sendPortal: true,
     totalPrice: "", downPayment: "", payment: "", frequency: "monthly", semiDay1: "1", semiDay2: "15", firstDue: "",
   });
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export default function AddLoanForm({ today }: { today: string }) {
   const save = () => start(async () => {
     setError(null);
     const r = await createLoanAction(f);
-    if (r.ok && r.id) router.push(`/loans/${r.id}`);
+    if (r.ok && r.id) router.push(`/loans/${r.id}${r.portal === "sent" || r.portal === "failed" ? `?portal=${r.portal}` : ""}`);
     else if (!r.ok) setError(r.error);
   });
 
@@ -66,6 +66,10 @@ export default function AddLoanForm({ today }: { today: string }) {
           )}
           <label className="field">Next payment due<input type="date" className="input" value={f.firstDue} onChange={set("firstDue")} required /></label>
         </div>
+        <label className="mt-4 flex items-start gap-2 rounded-lg bg-[#f6f7f9] px-3 py-2.5 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={f.sendPortal} onChange={(e) => setF({ ...f, sendPortal: e.target.checked })} />
+          <span>Text the customer a link to create their password. They sign in at pay.autoonemotorstx.com to see their balance and payments.</span>
+        </label>
         {preview.length > 0 && (
           <div className="mt-4 rounded-xl bg-paper p-4 ring-1 ring-line">
             <p className="text-sm font-semibold">Payments are expected payments on:</p>

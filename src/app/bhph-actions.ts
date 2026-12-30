@@ -6,8 +6,9 @@ import { getStaffSession } from "@/lib/auth/session";
 import { FREQUENCIES, todayInTexas, type Freq } from "@/lib/bhph/loan-math";
 import { centsFromTyped, centsFromTypedOrZero, isDay } from "@/lib/bhph/money";
 import * as store from "@/lib/bhph/store";
+import { sendPortalInvite } from "@/lib/bhph/portal-send";
 
-export type LoanActionResult = { ok: true; message?: string; id?: string } | { ok: false; error: string };
+export type LoanActionResult = { ok: true; message?: string; id?: string; portal?: "sent" | "failed" | "off" } | { ok: false; error: string };
 const fail = (error: string): LoanActionResult => ({ ok: false, error });
 
 async function staffOk() {
@@ -22,7 +23,7 @@ const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").replace(/^1(\d
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type NewLoanInput = {
-  customerName: string; phone: string; email: string; vehicle: string; vin: string; contractDate: string;
+  customerName: string; phone: string; email: string; vehicle: string; vin: string; contractDate: string; sendPortal?: boolean;
   totalPrice: string; downPayment: string; payment: string; frequency: string; semiDay1: string; semiDay2: string; firstDue: string;
 };
 
@@ -76,7 +77,10 @@ export async function createLoanAction(input: NewLoanInput): Promise<LoanActionR
     contractDate, startingCents, balanceAsOf: today, paymentCents, frequency, semimonthlyDays, firstDue: input.firstDue,
     behindAtStartCents: 0, behindSince: null, officialSystem: "In-house", officialAccount: null,
   }, staff.email);
-  return r.ok ? { ok: true, id: r.id, message: "Loan added." } : fail(r.error);
+  if (!r.ok) return fail(r.error);
+  // Text the customer a link to make their password (staff can untick this on the form).
+  const portal = input.sendPortal === false ? "off" : (await sendPortalInvite(r.id, customerName, phoneDigits, staff.email)).status;
+  return { ok: true, id: r.id, message: "Loan added.", portal };
 }
 
 export type PaymentFormInput = {

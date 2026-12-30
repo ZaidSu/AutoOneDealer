@@ -11,10 +11,10 @@ import { getLoanDetail, staffNames, termsOf } from "@/lib/bhph/store";
 export const metadata: Metadata = { title: "Loan" };
 export const dynamic = "force-dynamic";
 
-export default async function LoanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pay?: string }> }) {
+export default async function LoanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pay?: string; portal?: string }> }) {
   await requireLoansStaff();
   const { id } = await params;
-  const { pay } = await searchParams;
+  const { pay, portal } = await searchParams;
   const state = await dbState();
   if (state !== "ready") return <><PageHeader title="Loan" /><DbNotice state={state} what="Buy Here Pay Here" /></>;
   const [detail, staff] = await fresh("Loan", () => Promise.all([getLoanDetail(id), staffNames()]));
@@ -22,6 +22,6 @@ export default async function LoanPage({ params, searchParams }: { params: Promi
   const today = todayInTexas();
   const schedule = scheduleRows(termsOf(detail.loan), detail.loan.paidCents, today);
   return (
-    <LoanDetailView detail={detail} schedule={schedule} staff={staff.length ? staff : ["Other"]} today={today} openPay={pay === "1"} />
+    <LoanDetailView detail={detail} schedule={schedule} staff={staff.length ? staff : ["Other"]} today={today} openPay={pay === "1"} portalNote={portal === "sent" || portal === "failed" ? portal : undefined} />
   );
 }
