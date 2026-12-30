@@ -11,7 +11,7 @@ import { dealership } from "@/lib/dealership";
 export const metadata: Metadata = { title: "Receipt" };
 export const dynamic = "force-dynamic";
 
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Transfer", other: "Other" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Transfer", other: "Other", square: "Online" };
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string; paymentId: string }> }) {
   await requireLoansStaff();

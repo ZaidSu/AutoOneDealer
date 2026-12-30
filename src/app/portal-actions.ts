@@ -6,6 +6,7 @@ import { PORTAL_HOST } from "@/lib/portal-host";
 import { clearPortalSession, getPortalPhone, portalBase, setPortalSession } from "@/lib/bhph/portal-session";
 import { sendResetCode } from "@/lib/bhph/portal-send";
 import * as portal from "@/lib/bhph/portal-store";
+import { createCheckout } from "@/lib/bhph/square-store";
 
 export type PortalResult = { ok: true; message?: string; url?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,4 +79,13 @@ export async function portalChangePasswordAction(_prev: PortalResult | null, for
   if (!r.ok) return r;
   await setPortalSession(phone, r.v); // this device stays signed in; every other one is signed out
   return { ok: true, message: "Password changed. Other phones and computers were signed out." };
+}
+
+// --- online payment (Square) ---
+export async function startOnlinePaymentAction(loanId: string, cents: number): Promise<PortalResult> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  if (!UUID.test(loanId)) return { ok: false, error: "Refresh the page and try again." };
+  const r = await createCheckout(phone, loanId, Math.round(Number(cents)));
+  return r.ok ? { ok: true, url: r.url } : r;
 }
