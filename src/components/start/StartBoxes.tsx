@@ -62,21 +62,21 @@ export default function StartBoxes({ data }: { data: StartData }) {
             <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-white">Open Customer Management<Arrow busy={going === "crm"} /></span>
           </Link>
           {data.canFinance && (
-            <Link href={data.finance && data.finance.urgent > 0 ? "/loans?view=urgent" : "/finance"} onClick={() => setGoing("fin")} className="f-card group relative flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
+            <Link href={data.finance && data.finance.urgent > 0 ? "/loans?view=urgent" : "/finance"} onClick={() => setGoing("fin")} className="group relative flex flex-col rounded-2xl border border-[#9f1c24] bg-gradient-to-br from-[#8a1c24] via-[#b42330] to-[#e0452f] p-6 text-white shadow-[0_12px_28px_-12px_rgba(180,35,48,0.65)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-12px_rgba(180,35,48,0.75)]">
               {data.finance && data.finance.urgent > 0 && (
-                <span role="status" aria-label={`${data.finance.urgent} urgent`} className="absolute -left-2 -top-2 flex h-7 min-w-7 items-center justify-center gap-1 rounded-full bg-[#d92d20] px-2 text-[12px] font-bold uppercase tracking-wide text-white shadow-[0_4px_10px_-2px_rgba(217,45,32,0.6)]">{data.finance.urgent} Urgent</span>
+                <span role="status" aria-label={`${data.finance.urgent} urgent`} className="absolute -left-2 -top-2 flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border-2 border-white bg-[#f04438] px-2 text-[12px] font-bold uppercase tracking-wide text-white shadow-[0_4px_10px_-2px_rgba(0,0,0,0.35)]">{data.finance.urgent} Urgent</span>
               )}
-              <span className="grid size-11 place-items-center rounded-xl bg-[var(--f-red-soft)] text-[var(--f-brand)]"><Icon name="payments" className="size-6" /></span>
+              <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white"><Icon name="payments" className="size-6" /></span>
               <h2 className="mt-5 text-xl font-semibold tracking-tight">In-House Financing</h2>
-              <p className="mt-1.5 text-[var(--f-muted)]">Manage financing accounts, payments, past-due balances and reports.</p>
+              <p className="mt-1.5 text-white/85">Manage financing accounts, payments, past-due balances and reports.</p>
               {data.finance && (
-                <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-[var(--f-line)] pt-4 text-[13px]">
-                  <div><dt className="text-[var(--f-muted)]">Open accounts</dt><dd className="num text-lg font-semibold">{data.finance.open}</dd></div>
-                  <div><dt className="text-[var(--f-muted)]">Past due</dt><dd className={`num text-lg font-semibold ${data.finance.late ? "text-[var(--f-red-text)]" : ""}`}>{data.finance.late}</dd></div>
-                  <div><dt className="text-[var(--f-muted)]">Due in 7 days</dt><dd className="num text-lg font-semibold">{data.finance.dueWeek}</dd></div>
+                <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-white/25 pt-4 text-[13px]">
+                  <div><dt className="text-white/75">Open accounts</dt><dd className="num text-lg font-semibold">{data.finance.open}</dd></div>
+                  <div><dt className="text-white/75">Past due</dt><dd className={`num text-lg font-semibold ${data.finance.late ? "text-[#ffd7d2] underline decoration-white/50" : ""}`}>{data.finance.late}</dd></div>
+                  <div><dt className="text-white/75">Due in 7 days</dt><dd className="num text-lg font-semibold">{data.finance.dueWeek}</dd></div>
                 </dl>
               )}
-              <span className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--f-brand)]">Open Financing<Arrow busy={going === "fin"} /></span>
+              <span className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-semibold text-white">Open Financing<Arrow busy={going === "fin"} /></span>
             </Link>
           )}
         </section>

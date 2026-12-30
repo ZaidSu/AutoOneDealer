@@ -29,8 +29,9 @@ test("payment notifications are read; other events are not", () => {
 test("sandbox and production addresses; the payment page request", () => {
   assert.equal(squareBase("sandbox"), "https://connect.squareupsandbox.com");
   assert.equal(squareBase(undefined), "https://connect.squareup.com");
-  const b = paymentLinkBody({ key: "k", locationId: "L1", accountNo: "AO-1001", customerName: "Sam Test", cents: 40000, phone: "2145550100", redirectUrl: "https://pay.example/payments" });
-  assert.equal(b.quick_pay.price_money.amount, 40000);
+  const b = paymentLinkBody({ key: "k", locationId: "L1", accountNo: "AO-1001", customerName: "Sam Test", cents: 40000, feeCents: 1000, phone: "2145550100", redirectUrl: "https://pay.example/payments" });
+  assert.equal(b.order.line_items[0].base_price_money.amount, 40000);
+  assert.equal(b.order.line_items[1].base_price_money.amount, 1000, "the fee is its own line");
   assert.equal(b.pre_populated_data.buyer_phone_number, "+12145550100");
   assert.ok(b.payment_note.includes("AO-1001"));
 });

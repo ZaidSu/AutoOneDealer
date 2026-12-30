@@ -35,10 +35,18 @@ export function parsePaymentEvent(raw: unknown): SquarePaymentEvent | null {
   return { eventId: String(e.event_id ?? ""), paymentId: p.id, status: String(p.status).toUpperCase(), orderId: p.order_id ?? null, amountCents: Number(p.amount_money?.amount ?? 0) };
 }
 
-export function paymentLinkBody(o: { key: string; locationId: string; accountNo: string; customerName: string; cents: number; phone: string; redirectUrl: string }) {
+export function paymentLinkBody(o: { key: string; locationId: string; accountNo: string; customerName: string; cents: number; feeCents?: number; phone: string; redirectUrl: string }) {
   return {
     idempotency_key: o.key,
-    quick_pay: { name: `Auto One Motors payment, account ${o.accountNo}`, price_money: { amount: o.cents, currency: "USD" }, location_id: o.locationId },
+    // An order with a line for the payment and, when there is one, a separate line for the card fee, so the customer sees both on Square's page.
+    order: {
+      location_id: o.locationId,
+      reference_id: o.accountNo,
+      line_items: [
+        { name: `Auto One Motors payment, account ${o.accountNo}`, quantity: "1", base_price_money: { amount: o.cents, currency: "USD" } },
+        ...(o.feeCents && o.feeCents > 0 ? [{ name: "Card processing fee (no fee with Zelle, Cash App, cash or check)", quantity: "1", base_price_money: { amount: o.feeCents, currency: "USD" } }] : []),
+      ],
+    },
     checkout_options: { redirect_url: o.redirectUrl, ask_for_shipping_address: false },
     pre_populated_data: { buyer_phone_number: `+1${o.phone}` },
     payment_note: `Account ${o.accountNo} ${o.customerName}`.slice(0, 500),

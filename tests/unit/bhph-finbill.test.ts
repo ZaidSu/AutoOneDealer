@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMonths, FIN_PRICE_CENTS, invoiceNumber, isPeriod, nextChargeDay, nextPeriod, periodLabel, periodsThrough, termLabel } from "../../src/lib/bhph/finbill-core.ts";
 
-test("the finance software costs $22.99 per charge", () => assert.equal(FIN_PRICE_CENTS, 2299));
+test("the finance software is $22.99 a month, charged 6 months at a time ($137.94)", () => assert.equal(FIN_PRICE_CENTS, 13794));
 test("charges are 6 months apart and roll over the year", () => {
   assert.equal(nextPeriod("2027-01"), "2027-07");
   assert.equal(nextPeriod("2027-07"), "2028-01");

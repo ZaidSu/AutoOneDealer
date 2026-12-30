@@ -1,6 +1,7 @@
-// The bill for the Auto One Finance software: $22.99, charged every 6 months, on the 1st (January 1 and July 1).
+// The bill for the Auto One Finance software: $22.99 a month, charged ($137.94) every 6 months, on the 1st (January 1 and July 1).
 // Pure helpers (relative imports only) so they can be unit tested.
-export const FIN_PRICE_CENTS = 2299; // each charge
+export const FIN_MONTHLY_CENTS = 2299; // $22.99 a month
+export const FIN_PRICE_CENTS = FIN_MONTHLY_CENTS * 6; // $137.94 per charge, every 6 months
 export const FIN_INTERVAL_MONTHS = 6;
 export const FIN_FIRST_MONTH = "2027-01"; // the first charge is on the 1st of this month
 export const FIN_BILLED_BY = "Nawra Technologies";

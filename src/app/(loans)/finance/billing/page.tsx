@@ -21,7 +21,7 @@ export default async function FinBillingPage() {
     <div className="mx-auto max-w-[900px] space-y-6 p-4 sm:p-6">
       <section className="f-card p-6">
         <p className="text-[13px] font-medium text-[var(--f-muted)]">{FIN_PLAN_NAME}</p>
-        <p className="mt-1 text-[2.25rem] font-semibold leading-none tracking-tight">{money(next.cents)}<span className="text-lg font-medium text-[var(--f-muted)]"> every 6 months</span></p>
+        <p className="mt-1 text-[2.25rem] font-semibold leading-none tracking-tight">{money(next.cents)}<span className="text-lg font-medium text-[var(--f-muted)]"> every 6 months</span></p><p className="mt-1 text-sm text-[var(--f-muted)]">That is $22.99 a month, billed 6 months at a time.</p>
         <p className="mt-3 text-[15px]">Taken on January 1 and July 1.</p>
         <p className="mt-1 text-[14px] text-[var(--f-muted)]">{invoices.length === 0 ? `First bill: ${dayLabel(next.day)}.` : `Next bill: ${dayLabel(next.day)}.`} Billed by {FIN_BILLED_BY}.</p>
       </section>

@@ -288,4 +288,4 @@ Customers pick an amount on the portal Payments page and pay on Square's own pag
 - Every try has its own Square idempotency key and its own row in `bhph_autopay_attempts`, so the same try never charges twice.
 - Card fees are paid by the customer, capped at the lesser of $10 or 5% of the payment (Texas Finance Code 348.416). The owner can switch the fee off on the Payments page. Only the payment (not the fee) counts toward the balance.
 - Staff can fix a customer's name, phone and email (More Actions, Edit customer info). Changing the phone turns off the old number's sign-in and can text the new number a link.
-- Finance software bill: $22.99, every 6 months (January 1 and July 1, starting January 1, 2027).
+- Finance software bill: $22.99 a month, charged 6 months at a time: $137.94 on January 1 and July 1, starting January 1, 2027.

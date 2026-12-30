@@ -31,7 +31,7 @@ export async function createCheckout(phone: string, loanId: string, cents: numbe
     const res = await fetch(`${squareBase(process.env.SQUARE_ENV)}/v2/online-checkout/payment-links`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.SQUARE_ACCESS_TOKEN}`, "Square-Version": process.env.SQUARE_VERSION || SQUARE_VERSION, "Content-Type": "application/json" },
-      body: JSON.stringify(paymentLinkBody({ key: row.id as string, locationId: process.env.SQUARE_LOCATION_ID!, accountNo: acct.accountNo, customerName: acct.customerName, cents: cents + fee, phone, redirectUrl: `https://${host}/payments?paid=1&a=${loanId}` })),
+      body: JSON.stringify(paymentLinkBody({ key: row.id as string, locationId: process.env.SQUARE_LOCATION_ID!, accountNo: acct.accountNo, customerName: acct.customerName, cents, feeCents: fee, phone, redirectUrl: `https://${host}/payments?paid=1&a=${loanId}` })),
     });
     const json = (await res.json().catch(() => ({}))) as { payment_link?: { url?: string; long_url?: string; order_id?: string }; errors?: { detail?: string }[] };
     const link = json.payment_link;
