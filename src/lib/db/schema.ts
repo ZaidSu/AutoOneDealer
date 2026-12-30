@@ -405,6 +405,104 @@ create table if not exists registrations (
 create index if not exists registrations_stage on registrations (stage, created_at desc);
 create index if not exists registrations_customer on registrations (customer_key);
 alter table registrations enable row level security;
+
+-- Buy Here Pay Here: cars Auto One financed itself. Money is whole cents. A payment is never edited or deleted, only voided.
+create table if not exists bhph_loans (
+  id uuid primary key default gen_random_uuid(),
+  customer_name text not null,
+  phone text,
+  email text,
+  vehicle text not null,
+  vin text,
+  vin_ending text,
+  stock_number text,
+  contract_date date,
+  starting_cents bigint not null check (starting_cents > 0),
+  balance_as_of date not null,
+  payment_cents bigint not null check (payment_cents > 0),
+  frequency text not null check (frequency in ('weekly','biweekly','semimonthly','monthly')),
+  semimonthly_days smallint[],
+  first_due date not null,
+  behind_at_start_cents bigint not null default 0 check (behind_at_start_cents >= 0),
+  behind_since date,
+  official_system text not null default 'paper',
+  official_account text,
+  status text not null default 'active' check (status in ('active','on_hold','paid_off','repossessed','closed')),
+  status_note text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  check (behind_at_start_cents = 0 or behind_since is not null),
+  check (frequency <> 'semimonthly' or coalesce(array_length(semimonthly_days, 1), 0) = 2)
+);
+create index if not exists bhph_loans_status on bhph_loans (status);
+create table if not exists bhph_payments (
+  id uuid primary key default gen_random_uuid(),
+  receipt_no bigint generated always as identity (start with 1001) unique,
+  loan_id uuid not null references bhph_loans(id),
+  amount_cents bigint not null check (amount_cents > 0),
+  paid_on date not null,
+  method text not null check (method in ('cash','check','card','transfer','other')),
+  reference text,
+  taken_by text not null,
+  note text,
+  client_request_id uuid not null unique,
+  recorded_by text,
+  created_at timestamptz not null default now(),
+  voided_at timestamptz,
+  voided_by text,
+  void_reason text,
+  check (method not in ('check','card','transfer') or reference is not null)
+);
+create index if not exists bhph_payments_loan on bhph_payments (loan_id);
+create table if not exists bhph_adjustments (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references bhph_loans(id),
+  amount_cents bigint not null check (amount_cents <> 0),
+  reason text not null,
+  recorded_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_adjustments_loan on bhph_adjustments (loan_id);
+create table if not exists bhph_promises (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references bhph_loans(id),
+  amount_cents bigint not null check (amount_cents > 0),
+  promised_for date not null,
+  note text,
+  recorded_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_promises_loan on bhph_promises (loan_id);
+create table if not exists bhph_notes (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references bhph_loans(id),
+  body text not null,
+  recorded_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_notes_loan on bhph_notes (loan_id);
+-- A history of every change on a loan (added, payment, void, adjustment, hold, ...).
+create table if not exists bhph_events (
+  id bigint generated always as identity primary key,
+  loan_id uuid not null references bhph_loans(id),
+  kind text not null,
+  detail text,
+  actor text,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_events_loan on bhph_events (loan_id, created_at desc);
+create table if not exists bhph_staff (
+  name text primary key,
+  active boolean not null default true
+);
+insert into bhph_staff (name) values ('Zach'), ('Steve'), ('Abdul') on conflict (name) do nothing;
+alter table bhph_loans enable row level security;
+alter table bhph_payments enable row level security;
+alter table bhph_adjustments enable row level security;
+alter table bhph_promises enable row level security;
+alter table bhph_notes enable row level security;
+alter table bhph_events enable row level security;
+alter table bhph_staff enable row level security;
 `;
 
 export async function setupDatabase(): Promise<void> {

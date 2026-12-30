@@ -76,6 +76,26 @@ export function withinOpeningHours(hours: DayHours[] | undefined, day: string, t
   return Boolean(h) && !h.closed && time >= h.open && time < h.close;
 }
 
+export type VisitCheck = { ok: boolean; time: string; /** The time was changed (12 AM read as 12 PM). */ fixed: boolean; /** Why the visit can't be booked, when ok is false. */ why: string | null };
+const mins = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+/** Can the AI book a visit at `day` `time`? A closed day (a holiday or a weekly day off) is never booked. A time that came through
+ *  as the middle of the night ("12" read as 12 AM) is fixed to the same hour in the day when that fits the opening hours.
+ *  A time more than 2 hours outside the opening hours is not booked. Slightly outside is booked (the note tells staff to check). */
+export function checkVisit(hours: DayHours[] | undefined, day: string, time: string, special?: SpecialDay[]): VisitCheck {
+  const fine: VisitCheck = { ok: true, time, fixed: false, why: null };
+  if (!Array.isArray(hours) || hours.length !== 7) return fine;
+  const h = hoursFor(hours, special, day, (weekdayIndex(day) + 6) % 7);
+  if (!h || h.closed) return { ok: false, time, fixed: false, why: "the dealership is closed that day" };
+  if (time >= h.open && time < h.close) return fine;
+  const [hh, mm] = time.split(":").map(Number);
+  if (hh < 12) {
+    const later = `${String(hh + 12).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    if (later >= h.open && later < h.close) return { ok: true, time: later, fixed: true, why: null };
+  }
+  if (mins(time) < mins(h.open) - 120 || mins(time) >= mins(h.close) + 120) return { ok: false, time, fixed: false, why: "that time is well outside opening hours" };
+  return fine;
+}
+
 /** "Tue Oct 13, 9:51 PM": when a message was sent, so the AI can tell which day "tomorrow" meant. */
 export function stamp(ms: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(ms)).replace(",", "");

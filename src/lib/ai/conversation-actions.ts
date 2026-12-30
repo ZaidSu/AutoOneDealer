@@ -5,7 +5,8 @@
 import { aiConfigured, askClaude } from "@/lib/ai/claude";
 import { ACTIONS_SYSTEM, parseActions, repAlertText } from "@/lib/ai/action-parse";
 import { specialOn } from "@/lib/ai/special-days";
-import { calendarTable, clock12, shortDate, stamp, withinOpeningHours } from "@/lib/ai/calendar";
+import { calendarTable, checkVisit, clock12, shortDate, stamp, withinOpeningHours } from "@/lib/ai/calendar";
+import { holidayName } from "@/lib/ai/holidays";
 import { logRepAlert } from "@/lib/ai/rep-alerts";
 import { repAlertNumbers } from "@/lib/ai/rep-numbers";
 import { getDealershipInfo } from "@/lib/ai/settings";
@@ -46,13 +47,30 @@ export async function actOnConversation(ctx: Ctx, opts: { backfill?: boolean } =
     const phone10 = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
     const who = ctx.name?.trim() || (phone10 ? `the customer at ${phone10}` : "A customer");
 
-    // A holiday the dealership is closed: never book a visit on it (the reply already offered another day).
-    if (actions.booking && specialOn(info.specialDays, actions.booking.date)?.closed) actions.booking = null;
+    // Never book a visit on a day the dealership is closed (a holiday or a weekly day off), or at a time that can't be real
+    // (like 12:00 AM, which is "12" read as midnight). The reply already offered another day; staff see a note instead.
+    let timeNote = "";
+    if (actions.booking) {
+      const v = checkVisit(info.hours, actions.booking.date, actions.booking.time, info.specialDays);
+      if (!v.ok) {
+        if (!opts.backfill) {
+          const note = `The AI did not book a visit: they talked about ${shortDate(actions.booking.date)} at ${clock12(actions.booking.time)}, but ${v.why}.${actions.booking.said ? ` They wrote: "${actions.booking.said}".` : ""}`;
+          const [again] = await sql`select 1 from activities where customer_key = ${ctx.customerKey} and body = ${note} limit 1`;
+          if (!again) await logActivity(ctx.customerKey, "note", note, "AI (automatic)").catch(() => undefined);
+        }
+        actions.booking = null;
+      } else if (v.fixed) {
+        timeNote = ` The time came through as ${clock12(actions.booking.time)}, so the AI used ${clock12(v.time)}. Check it.`;
+        actions.booking = { ...actions.booking, time: v.time };
+      }
+    }
     if (actions.booking && !opts.backfill) {
+      const holiday = !specialOn(info.specialDays, actions.booking.date) ? holidayName(actions.booking.date) : null;
+      if (holiday) timeNote += ` ${holiday} has no special hours saved, so check that you're open.`;
       const startsAt = zonedToUtc(actions.booking.date, actions.booking.time, dealership.timeZone);
       if (startsAt && startsAt.getTime() > Date.now()) {
         const when = `${shortDate(actions.booking.date)} at ${clock12(actions.booking.time)}`;
-        const closedNote = withinOpeningHours(info.hours, actions.booking.date, actions.booking.time, info.specialDays) ? "" : " This time is outside your opening hours, so check it.";
+        const closedNote = (withinOpeningHours(info.hours, actions.booking.date, actions.booking.time, info.specialDays) ? "" : " This time is outside your opening hours, so check it.") + timeNote;
         const said = actions.booking.said ? ` The customer wrote: "${actions.booking.said}".` : "";
         // Already booked around then? Then it's the same visit.
         const [dupe] = await sql`select 1 from appointments where customer_key = ${ctx.customerKey} and status = 'scheduled'

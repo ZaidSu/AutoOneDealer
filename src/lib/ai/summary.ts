@@ -56,6 +56,7 @@ export async function summarizeCustomer(key: string): Promise<CustomerSummary> {
   ].join("\n\n");
 
   const text = await askClaude({
+    light: true,
     maxTokens: 600,
     system: `You summarize a car dealership customer's history for the sales team at ${dealership.name}.
 Write plain text, no markdown. Use only the facts given; never guess. Be specific: cars, dates, what the customer asked, what was promised.

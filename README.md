@@ -104,6 +104,11 @@ AutoDash sends it from the dealership Gmail to the customer (never back to the l
 when nobody has AutoDash open. Set `CRON_SECRET` in Vercel to a long random string, then create a cron job for
 `https://auto-one-dealer.vercel.app/api/cron/tick?key=<CRON_SECRET>` every 5 minutes.
 
+### Visits the AI books, and holidays
+- Models: `AI_MODEL` (summaries) and `AI_MODEL_SMART` (replies, texts, follow-ups, booking, rep alerts) are set in Vercel; `AI_MODEL_SMART` defaults to `AI_MODEL`. See `src/lib/ai/claude.ts`.
+- The only thing that closes the dealership for the AI is a saved **Special day** (AI > Dealership info) or a weekly day off. AutoDash does not guess holidays; the Special days section lists the usual holidays coming up with no hours saved, one click to add (`src/lib/ai/holidays.ts`).
+- Before booking, `checkVisit` (`src/lib/ai/calendar.ts`): a closed day or a time more than 2 hours outside opening hours is NOT booked (staff get a note on the customer); a midnight-ish time ("12" read as 12 AM) becomes the same hour in the day; a visit on an unsaved holiday gets a "check you're open" note.
+
 ### Follow-ups when a customer goes quiet (AI > Automations)
 - **No double texting.** A customer who stays quiet gets **two texts in total**: the first text and ONE follow-up (about 1 day later, changeable). Then the AI leaves them alone.
   A second inquiry from the same person (another car, another site, even another phone number with the same email) is NOT texted again; it only adds a note to their page.
@@ -160,6 +165,23 @@ included, past bills, and documents. The owner pays by card on Stripe's own page
   payments go back to "Due" with the reason and a retry button. Needs `GOCARDLESS_ACCESS_TOKEN` and a GoCardless
   webhook to `/api/billing/gocardless/webhook` with its secret in `GOCARDLESS_WEBHOOK_SECRET`. Card (Stripe) stays
   available as a backup if its keys are set.
+
+## Buy Here Pay Here (loans)
+
+- **Start page** (`/`): owner, manager and developer see two boxes, Buy Here Pay Here and the AI Customer Management System
+  (opens the Dashboard). Salespeople go straight to the Dashboard. Works the same at `staff.autoonemotorstx.com` once that
+  domain is added in Vercel (then update the Google sign-in redirect, Twilio and Stripe webhook addresses, the cron-job.org
+  address and any env var holding the site address).
+- **Loans** (`/loans`, `src/lib/bhph/`, `src/app/bhph-actions.ts`): only owner, manager and developer (`can.viewLoans`).
+  List with Late / Due this week / All active / On hold / Paid off tabs; each loan has Take payment, promises, notes, Fix
+  balance, Hold or close, a schedule, history, and printable receipts (`/loans/[id]/receipt/[paymentId]`).
+- Money rules: cents only; "late" is worked out each time and never stored; payments cover the oldest amount owed first;
+  a payment due today is not late; payments are never edited or deleted, only voided with a reason; a double press records one
+  payment (`client_request_id`); the loan row is locked so two people cannot overpay; no interest or fees are added; no
+  Social Security, license, card or bank numbers are stored (notes with such numbers are refused).
+- Tables: `bhph_loans`, `bhph_payments`, `bhph_adjustments`, `bhph_promises`, `bhph_notes`, `bhph_events`, `bhph_staff`
+  (the "Taken by" list: Zach, Steve, Abdul). Schema version 38.
+- Not built yet: Titles, payoff steps and title release, weekly CSV export.
 
 ## Features
 

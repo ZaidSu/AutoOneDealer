@@ -5,6 +5,7 @@ import ReadOnlyNotice from "@/components/ai/ReadOnlyNotice";
 import { repAlertNumbers } from "@/lib/ai/rep-numbers";
 import { TYPING_SPEEDS } from "@/lib/ai/typing";
 import { niceDay, type SpecialDay } from "@/lib/ai/special-days";
+import { holidaysWithoutHours } from "@/lib/ai/holidays";
 import { DAYS, type DealershipInfo } from "@/lib/ai/types";
 import { cleanUrl, SUGGESTED_LINKS, type HelpLink } from "@/lib/ai/links";
 
@@ -157,6 +158,20 @@ export default function DealershipInfoForm({ initial, canEdit, today }: { initia
           <button type="button" className="btn btn-sm" disabled={!canEdit || !pick} onClick={() => addSpecial(pick)}>Add day</button>
           <button type="button" className="btn btn-sm" disabled={!canEdit || special.some((s) => s.date === today)} onClick={() => addSpecial(today, "")}>Closed today</button>
         </div>
+        {(() => {
+          const coming = holidaysWithoutHours(today, special, 45);
+          return coming.length === 0 ? null : (
+            <div className="mt-3 rounded-lg bg-warn-soft p-3 text-sm">
+              <p>Holidays coming up with no hours saved. The AI treats these as normal days until you add them:</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {coming.map((h) => (
+                  <button key={h.date} type="button" className="btn btn-sm" disabled={!canEdit} onClick={() => addSpecial(h.date, h.name)}>{h.name}, {niceDay(h.date)}</button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs">Clicking one marks it closed. Then change it to special hours if you&apos;re open that day, and save.</p>
+            </div>
+          );
+        })()}
         {special.length === 0 ? <p className="mt-3 text-sm text-muted">No special days yet.</p> : (
           <ul className="mt-3 divide-y divide-line">
             {special.map((s) => (

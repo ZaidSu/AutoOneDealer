@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import LoanDetailView from "@/components/loans/LoanDetailView";
+import DbNotice from "@/components/ui/DbNotice";
+import PageHeader from "@/components/ui/PageHeader";
+import { dbState, fresh } from "@/lib/db";
+import { scheduleRows, todayInTexas } from "@/lib/bhph/loan-math";
+import { requireLoansStaff } from "@/lib/bhph/guard";
+import { getLoanDetail, staffNames, termsOf } from "@/lib/bhph/store";
+
+export const metadata: Metadata = { title: "Loan" };
+export const dynamic = "force-dynamic";
+
+export default async function LoanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pay?: string }> }) {
+  await requireLoansStaff();
+  const { id } = await params;
+  const { pay } = await searchParams;
+  const state = await dbState();
+  if (state !== "ready") return <><PageHeader title="Loan" /><DbNotice state={state} what="Buy Here Pay Here" /></>;
+  const [detail, staff] = await fresh("Loan", () => Promise.all([getLoanDetail(id), staffNames()]));
+  if (!detail) notFound();
+  const today = todayInTexas();
+  const schedule = scheduleRows(termsOf(detail.loan), detail.loan.paidCents, today);
+  return (
+    <div>
+      <p className="mb-3 text-sm"><Link href="/loans" className="font-semibold text-azure hover:underline">← All loans</Link></p>
+      <LoanDetailView detail={detail} schedule={schedule} staff={staff.length ? staff : ["Other"]} today={today} openPay={pay === "1"} />
+    </div>
+  );
+}

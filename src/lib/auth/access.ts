@@ -35,6 +35,8 @@ export const can = {
   // Billing: the dealership owner sees and pays the bill; only the developer (whoever runs AutoDash) sets prices.
   viewBilling: (role: Role) => role === "owner" || role === "developer",
   manageBilling: (role: Role) => role === "developer",
+  // Buy Here Pay Here loans and payments hold customers' money records: whoever runs the store, not salespeople.
+  viewLoans: (role: Role) => role === "owner" || role === "manager" || role === "developer",
   editAiSettings: (role: Role) => role === "owner" || role === "manager" || role === "developer",
 };
 

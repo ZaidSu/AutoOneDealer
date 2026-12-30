@@ -10,13 +10,14 @@ import ViewAsMenu from "./ViewAsMenu";
 import Tour, { startTour } from "./Tour";
 import { clearSavedData, preloadData, useLive } from "@/lib/client/live";
 
-type NavItem = { href: string; label: string; icon: string; tone?: string };
+type NavItem = { href: string; label: string; icon: string; tone?: string; /** Only for roles that may see Buy Here Pay Here loans. */ loansOnly?: boolean };
 type NavGroup = { id: string; label: string; icon: string; tone: string; items: NavItem[] };
 type NavEntry = NavItem | NavGroup;
 
 // The sidebar: plain words, a few quiet headings, always visible. The less-used pages are tucked under "Other".
 type NavHeading = { heading: string };
 const NAV: (NavEntry | NavHeading)[] = [
+  { href: "/", label: "All tools", icon: "home", tone: "#868e96", loansOnly: true },
   { href: "/dashboard", label: "Dashboard", icon: "dashboard", tone: "#4c6ef5" },
   { href: "/pipeline", label: "Customer Board", icon: "board", tone: "#7048e8" },
   { href: "/appointments", label: "Appointments", icon: "appointments", tone: "#d6336c" },
@@ -40,6 +41,7 @@ const NAV: (NavEntry | NavHeading)[] = [
   { href: "/contacts", label: "Contacts", icon: "customers", tone: "#339af0" },
   { href: "/follow-ups", label: "AI Follow-Ups", icon: "automations", tone: "#fd7e14" },
   { heading: "Dealership" },
+  { href: "/loans", label: "Buy Here Pay Here", icon: "credit", tone: "#c92a2a", loansOnly: true },
   { href: "/sales", label: "Sales", icon: "credit", tone: "#e03131" },
   { href: "/analytics", label: "Analytics", icon: "analytics", tone: "#37b24d" },
   {
@@ -124,7 +126,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           }`}
         >
           <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 pb-4 pt-3">
-            <Nav pathname={pathname} />
+            <Nav pathname={pathname} canLoans={me?.role === "owner" || me?.role === "manager" || me?.role === "developer"} />
           </nav>
           <div className="shrink-0 border-t border-white/10 px-2 py-2">
             <ul className="space-y-px">
@@ -219,7 +221,7 @@ function UserMenu({ name, role }: { name: string; role: string }) {
   );
 }
 
-function Nav({ pathname }: { pathname: string }) {
+function Nav({ pathname, canLoans }: { pathname: string; canLoans: boolean }) {
   // The sidebar numbers wait a few seconds after the page opens, so the page's own data gets the database first.
   const [countsReady, setCountsReady] = useState(false);
   useEffect(() => { const t = setTimeout(() => setCountsReady(true), 3500); return () => clearTimeout(t); }, []);
@@ -239,6 +241,7 @@ function Nav({ pathname }: { pathname: string }) {
   return (
     <ul className="space-y-px">
       {NAV.map((entry) => {
+        if (!isHeading(entry) && !isGroup(entry) && entry.loansOnly && !canLoans) return null;
         if (isHeading(entry)) return <li key={entry.heading} className="px-2.5 pt-5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#9a9b9d]" aria-hidden>{entry.heading}</li>;
         if (!isGroup(entry)) return <li key={entry.href}><NavLink item={entry} active={isActive(pathname, entry.href)} badge={entry.href === "/pipeline" ? pipelineCount?.count : entry.href === "/inventory" ? inventoryCount?.count : undefined} urgent={entry.href === "/pipeline"} /></li>;
         const hasActive = entry.items.some((i) => isActive(pathname, i.href));

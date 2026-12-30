@@ -43,6 +43,10 @@ test("role permissions", () => {
   assert.equal(can.manageIntegrations("manager"), true);
   assert.equal(can.manageIntegrations("salesperson"), false);
   assert.equal(can.manageIntegrations("developer"), true);
+  assert.equal(can.viewLoans("owner"), true);
+  assert.equal(can.viewLoans("manager"), true);
+  assert.equal(can.viewLoans("developer"), true);
+  assert.equal(can.viewLoans("salesperson"), false, "loans hold customers' payment records");
   assert.equal(can.useDeveloperTools("developer"), true);
   assert.equal(can.useDeveloperTools("manager"), false);
   assert.equal(can.useDeveloperTools("owner"), false, "the dealership owner never sees developer tools");

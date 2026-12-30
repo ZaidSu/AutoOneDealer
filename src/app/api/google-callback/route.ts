@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
       if (!email || profile.email_verified !== true) return fail("unverified");
       const role = staffRoleFor(email);
       if (!role) return fail("not_allowed");
-      const res = go(req, "/dashboard");
+      const res = go(req, "/");
       const shown = role === "owner" || role === "developer" ? "Auto One" : profile.name || email;
       setStaffSession(res, { email, name: shown, picture: profile.picture, role });
       return res;
