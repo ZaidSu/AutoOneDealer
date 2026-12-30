@@ -265,3 +265,9 @@ The restricted Stripe key needs: Customers (read), Subscriptions (write), Invoic
 ## Financing design (update 148)
 
 The financing side (`src/app/(loans)`) has its own light design system, scoped to the `.fin` class in `src/components/fin/fin.css`. It does not touch the AI Customer Management pages. Pages: `/finance` (overview), `/loans` (accounts table), `/loans/[id]` (account profile), `/payments` (with the Record Payment panel), `/reports`. The landing page (`/`) is a light workspace chooser. Accounts get a number like AO-1001 (schema version 40). Charts are plain SVG, drawn only from real payments and schedules.
+
+## Customer portal (update 151)
+
+`pay.autoonemotorstx.com` is the customer portal. The middleware serves it from `src/app/(portal)/portal` and blocks every staff page and `/api` call on that address. Staff open an account, choose More Actions, Customer sign-in, and send the link. The customer sets a password and signs in with the phone number on the account (one sign-in per phone; it shows every account on that number). Customers only ever see balance, schedule, payments and receipts, never staff notes. Five wrong passwords lock a sign-in for 15 minutes. Turn it off per customer from the same menu.
+
+Vercel settings: `PAY_ZELLE` (email or phone Zelle goes to) and `PAY_CASHAPP` (the $cashtag) show on the Payments tab. The logo is a stand-in until a file is added (see `components/fin/Wordmark.tsx` and `portal/icon/route.tsx`). Optional `PORTAL_HOST` overrides the address.

@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { createPortalInviteAction, revokePortalAction } from "@/app/portal-actions";
 import {
   addNoteAction, addPromiseAction, adjustBalanceAction, setLoanStateAction, voidPaymentAction,
 } from "@/app/bhph-actions";
@@ -15,7 +16,7 @@ import { FREQUENCIES, type ScheduleRow } from "@/lib/bhph/loan-math";
 import { dayShort, dayText, dollars } from "@/lib/bhph/money";
 import type { LoanDetail } from "@/lib/bhph/store";
 
-type Panel = "promise" | "note" | "adjust" | "state" | null;
+type Panel = "promise" | "note" | "adjust" | "state" | "portal" | null;
 type Tab = "overview" | "payments" | "schedule" | "customer" | "vehicle" | "notes" | "history";
 const METHODS = [["cash", "Cash"], ["check", "Check"], ["card", "Card (taken elsewhere)"], ["transfer", "Transfer"], ["other", "Other"]] as const;
 const METHOD_WORD: Record<string, string> = { cash: "cash", check: "check", card: "card", transfer: "transfer", other: "other" };
@@ -39,7 +40,7 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
   const first = schedule.find((r) => r.state !== "paid");
 
   const tabs: [Tab, string][] = [["overview", "Overview"], ["payments", "Payment History"], ["schedule", "Payment Schedule"], ["customer", "Customer Information"], ["vehicle", "Vehicle Information"], ["notes", "Notes"], ["history", "Activity"]];
-  const MORE: [Panel, string][] = [["promise", "Add promise to pay"], ["note", "Add note"], ["adjust", "Fix balance"], ["state", "Hold or close account"]];
+  const MORE: [Panel, string][] = [["promise", "Add promise to pay"], ["note", "Add note"], ["adjust", "Fix balance"], ["state", "Hold or close account"], ["portal", "Customer sign-in"]];
 
   return (
     <div className="space-y-5">
@@ -93,6 +94,7 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
           {panel === "note" && <NoteForm loanId={loan.id} onDone={done} />}
           {panel === "adjust" && <AdjustForm detail={detail} onDone={done} />}
           {panel === "state" && <StateForm detail={detail} onDone={done} />}
+          {panel === "portal" && <PortalAccess loan={loan} onDone={() => setPanel(null)} />}
         </div>
       )}
 
@@ -127,6 +129,38 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
 
       <RecordPaymentSheet open={paying} onClose={() => setPaying(false)} onDone={() => router.refresh()} staff={staff} today={today} initialId={loan.id}
         accounts={[{ id: loan.id, name: loan.customerName, accountNo: loan.accountNo, vehicle: loan.vehicle, leftCents: loan.money.leftCents, nextCents: loan.money.next?.cents ?? null, lateCents: loan.money.lateCents }]} />
+    </div>
+  );
+}
+
+function PortalAccess({ loan, onDone }: { loan: LoanDetail["loan"]; onDone: () => void }) {
+  const [link, setLink] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const first = loan.customerName.split(" ")[0];
+  const text = link ? `Hi ${first}, this is Auto One Motors. Use this link to set up your account and see your balance and payments: ${link}` : "";
+  const make = () => start(async () => { const r = await createPortalInviteAction(loan.id); if (r.ok && r.url) { setLink(r.url); setMsg({ ok: true, text: r.message ?? "" }); } else if (!r.ok) setMsg({ ok: false, text: r.error }); });
+  const off = () => start(async () => { const r = await revokePortalAction(loan.id); setMsg({ ok: r.ok, text: r.ok ? (r.message ?? "") : r.error }); if (r.ok) setLink(null); });
+  return (
+    <div>
+      <h2 className="section-title">Customer sign-in</h2>
+      <p className="mt-1 text-sm text-muted">Gives {loan.customerName} a sign-in at pay.autoonemotorstx.com with the phone number on this account. Make a link, send it to them, and they pick their own password. The link works once, for 7 days. Making a new one lets them reset a forgotten password.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn btn-primary" disabled={pending} onClick={make}>{link ? "Make a new link" : "Make sign-in link"}</button>
+        <button type="button" className="btn" disabled={pending} onClick={off}>Turn off sign-in</button>
+        <button type="button" className="btn btn-ghost" onClick={onDone}>Close</button>
+      </div>
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 rounded-lg px-3 py-2 text-sm font-medium ${msg.ok ? "bg-[var(--f-green-soft)] text-[var(--f-green)]" : "bg-[var(--f-red-soft)] text-[var(--f-red-text)]"}`}>{msg.text}</p>}
+      {link && (
+        <div className="mt-3 space-y-2">
+          <input readOnly className="input" value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Sign-in link" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(link)}>Copy link</button>
+            <button type="button" className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(text)}>Copy text message</button>
+            {loan.phone && <a className="btn btn-sm" href={`sms:${loan.phone}?&body=${encodeURIComponent(text)}`}>Open in Messages</a>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
