@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createPortalInviteAction, revokePortalAction } from "@/app/portal-actions";
 import {
-  addNoteAction, addPromiseAction, adjustBalanceAction, setLoanStateAction, voidPaymentAction,
+  addNoteAction, addPromiseAction, adjustBalanceAction, clearUrgentAction, editCustomerAction, removeAutopayStaffAction, setLoanStateAction, voidPaymentAction,
 } from "@/app/bhph-actions";
 import Badge from "@/components/fin/Badge";
 import Icon from "@/components/fin/Icon";
@@ -15,8 +15,9 @@ import RecordPaymentSheet from "@/components/fin/RecordPaymentSheet";
 import { FREQUENCIES, type ScheduleRow } from "@/lib/bhph/loan-math";
 import { dayShort, dayText, dollars } from "@/lib/bhph/money";
 import type { LoanDetail } from "@/lib/bhph/store";
+import type { AutopayInfo } from "@/lib/bhph/autopay-store";
 
-type Panel = "promise" | "note" | "adjust" | "state" | "portal" | null;
+type Panel = "promise" | "note" | "adjust" | "state" | "portal" | "customer" | "autopay" | null;
 type Tab = "overview" | "payments" | "schedule" | "customer" | "vehicle" | "notes" | "history";
 const METHODS = [["cash", "Cash"], ["check", "Check"], ["card", "Card (taken elsewhere)"], ["transfer", "Transfer"], ["other", "Other"]] as const;
 const METHOD_WORD: Record<string, string> = { cash: "cash", check: "check", card: "card", transfer: "transfer", other: "other" };
@@ -25,7 +26,7 @@ function when(ms: number) {
   return new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 }
 
-export default function LoanDetailView({ detail, schedule, staff, today, openPay, portalNote }: { detail: LoanDetail; schedule: ScheduleRow[]; staff: string[]; today: string; openPay: boolean; portalNote?: "sent" | "failed" }) {
+export default function LoanDetailView({ autopay, detail, schedule, staff, today, openPay, portalNote }: { detail: LoanDetail; schedule: ScheduleRow[]; staff: string[]; today: string; autopay: AutopayInfo | null; openPay: boolean; portalNote?: "sent" | "failed" }) {
   const { loan } = detail;
   const router = useRouter();
   const [panel, setPanel] = useState<Panel>(null);
@@ -40,7 +41,7 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
   const first = schedule.find((r) => r.state !== "paid");
 
   const tabs: [Tab, string][] = [["overview", "Overview"], ["payments", "Payment History"], ["schedule", "Payment Schedule"], ["customer", "Customer Information"], ["vehicle", "Vehicle Information"], ["notes", "Notes"], ["history", "Activity"]];
-  const MORE: [Panel, string][] = [["promise", "Add promise to pay"], ["note", "Add note"], ["adjust", "Fix balance"], ["state", "Hold or close account"], ["portal", "Customer sign-in"]];
+  const MORE: [Panel, string][] = [["promise", "Add promise to pay"], ["note", "Add note"], ["adjust", "Fix balance"], ["state", "Hold or close account"], ["customer", "Edit customer info"], ["autopay", "Autopay"], ["portal", "Customer sign-in"]];
 
   return (
     <div className="space-y-5">
@@ -68,6 +69,8 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
             </div>
           </div>
         </div>
+        {loan.urgent && isOpen && <UrgentBanner loanId={loan.id} reason={loan.urgent.reason} onDone={done} />}
+        {isOpen && <p className="mt-3 text-[13px]">{autopay ? <span className="font-medium text-[var(--f-green)]">Autopay on: {autopay.mainLabel}{autopay.backupLabel ? `, backup ${autopay.backupLabel}` : ""}</span> : <span className="text-[var(--f-muted)]">No autopay set up yet. The customer sets it up in their account.</span>}</p>}
         {(loan.state === "on_hold" || loan.state === "closed" || loan.state === "repossessed") && loan.stateNote && <p className="mt-4 rounded-lg bg-[#f6f7f9] px-3 py-2 text-sm">Why: {loan.stateNote}</p>}
         {portalNote === "failed" && <p role="alert" className="mt-4 rounded-lg bg-[var(--f-amber-soft)] px-3 py-2 text-sm font-medium text-[#7a2e0e]">Account added, but the text with the password link did not go out. Open More Actions, then Customer sign-in, to make a link and send it another way.</p>}
         {flash && <p role="status" className="mt-4 rounded-lg bg-[var(--f-green-soft)] px-3 py-2 text-sm font-medium text-[var(--f-green)]">{flash}</p>}
@@ -95,6 +98,8 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
           {panel === "note" && <NoteForm loanId={loan.id} onDone={done} />}
           {panel === "adjust" && <AdjustForm detail={detail} onDone={done} />}
           {panel === "state" && <StateForm detail={detail} onDone={done} />}
+          {panel === "customer" && <EditCustomer loan={loan} onDone={done} />}
+          {panel === "autopay" && <AutopayPanel loanId={loan.id} autopay={autopay} onDone={done} />}
           {panel === "portal" && <PortalAccess loan={loan} onDone={() => setPanel(null)} />}
         </div>
       )}
@@ -130,6 +135,62 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
 
       <RecordPaymentSheet open={paying} onClose={() => setPaying(false)} onDone={() => router.refresh()} staff={staff} today={today} initialId={loan.id}
         accounts={[{ id: loan.id, name: loan.customerName, accountNo: loan.accountNo, vehicle: loan.vehicle, leftCents: loan.money.leftCents, nextCents: loan.money.next?.cents ?? null, lateCents: loan.money.lateCents }]} />
+    </div>
+  );
+}
+
+function UrgentBanner({ loanId, reason, onDone }: { loanId: string; reason: string | null; onDone: (m?: string) => void }) {
+  const [pending, start] = useTransition();
+  return (
+    <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fda29b] bg-[#fef3f2] px-4 py-3">
+      <p className="text-sm font-semibold text-[#b42318]"><span className="mr-2 rounded-full bg-[#d92d20] px-2 py-0.5 text-[11px] font-bold uppercase text-white">Urgent</span>{reason ?? "Autopay failed. Contact the customer."}</p>
+      <button type="button" className="btn btn-sm" disabled={pending} onClick={() => start(async () => { const r = await clearUrgentAction(loanId); onDone(r.ok ? r.message : undefined); })}>I contacted them</button>
+    </div>
+  );
+}
+
+function EditCustomer({ loan, onDone }: { loan: LoanDetail["loan"]; onDone: (m?: string) => void }) {
+  const [name, setName] = useState(loan.customerName);
+  const [phone, setPhone] = useState(loan.phone ?? "");
+  const [email, setEmail] = useState(loan.email ?? "");
+  const [send, setSend] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const phoneChanged = phone.replace(/\D/g, "").replace(/^1(\d{10})$/, "$1") !== (loan.phone ?? "");
+  const save = () => start(async () => { setErr(null); const r = await editCustomerAction(loan.id, { name, phone, email, sendLink: send }); if (r.ok) onDone(r.message); else setErr(r.error); });
+  return (
+    <div>
+      <h2 className="section-title">Edit customer info</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <label className="field">Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Phone<input className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+        <label className="field">Email (optional)<input className="input" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      </div>
+      {phoneChanged && (
+        <div className="mt-3 rounded-lg bg-[var(--f-amber-soft)] px-3 py-2 text-sm text-[#7a2e0e]">
+          <p className="font-medium">The phone number is changing. The old number&apos;s sign-in will be turned off.</p>
+          <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} />Text the new number a link to create a password</label>
+        </div>
+      )}
+      <Err text={err} />
+      <div className="mt-3 flex gap-2"><button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? "Saving..." : "Save"}</button><button type="button" className="btn btn-ghost" onClick={() => onDone()}>Cancel</button></div>
+    </div>
+  );
+}
+
+function AutopayPanel({ loanId, autopay, onDone }: { loanId: string; autopay: AutopayInfo | null; onDone: (m?: string) => void }) {
+  const [pending, start] = useTransition();
+  return (
+    <div>
+      <h2 className="section-title">Autopay</h2>
+      {autopay ? (
+        <>
+          <p className="mt-1 text-sm text-muted">Main: {autopay.mainLabel}. {autopay.backupLabel ? `Backup: ${autopay.backupLabel}.` : "No backup card."} It is charged at 9 AM on the due date. We never see the card number.</p>
+          <div className="mt-3 flex gap-2"><button type="button" className="btn" disabled={pending} onClick={() => start(async () => { const r = await removeAutopayStaffAction(loanId); onDone(r.ok ? r.message : undefined); })}>Turn off autopay</button><button type="button" className="btn btn-ghost" onClick={() => onDone()}>Close</button></div>
+        </>
+      ) : (
+        <><p className="mt-1 text-sm text-muted">Not set up. The customer turns it on in their own account (Autopay), so they enter their card themselves and agree to the terms.</p><button type="button" className="btn btn-ghost mt-3" onClick={() => onDone()}>Close</button></>
+      )}
     </div>
   );
 }

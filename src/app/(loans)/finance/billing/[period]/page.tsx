@@ -5,7 +5,7 @@ import Wordmark from "@/components/fin/Wordmark";
 import DbNotice from "@/components/ui/DbNotice";
 import { dbState } from "@/lib/db";
 import { requireLoansStaff } from "@/lib/bhph/guard";
-import { dayLabel, FIN_BILLED_BY, FIN_PLAN_NAME, firstOfPeriod, isPeriod, periodLabel } from "@/lib/bhph/finbill-core";
+import { dayLabel, FIN_BILLED_BY, FIN_PLAN_NAME, firstOfPeriod, isPeriod, termLabel } from "@/lib/bhph/finbill-core";
 import { finInvoice } from "@/lib/bhph/finbill-store";
 import { money } from "@/lib/billing/types";
 import { dealership } from "@/lib/dealership";
@@ -41,7 +41,7 @@ export default async function FinInvoicePage({ params }: { params: Promise<{ per
         </div>
         <table className="mt-8 w-full text-[15px]">
           <thead><tr className="border-b border-[var(--f-line)] text-left text-[12px] uppercase tracking-wider text-[#98a2b3]"><th className="py-2 font-semibold">Description</th><th className="py-2 text-right font-semibold">Amount</th></tr></thead>
-          <tbody><tr className="border-b border-[var(--f-line)]"><td className="py-4"><span className="block font-medium">{FIN_PLAN_NAME} software</span><span className="block text-[13px] text-[var(--f-muted)]">{periodLabel(period)}</span></td><td className="py-4 text-right tabular-nums">{money(inv.cents)}</td></tr></tbody>
+          <tbody><tr className="border-b border-[var(--f-line)]"><td className="py-4"><span className="block font-medium">{FIN_PLAN_NAME} software</span><span className="block text-[13px] text-[var(--f-muted)]">{termLabel(period)}</span></td><td className="py-4 text-right tabular-nums">{money(inv.cents)}</td></tr></tbody>
           <tfoot><tr><td className="pt-4 text-right font-semibold">Total</td><td className="pt-4 text-right text-[18px] font-semibold tabular-nums">{money(inv.cents)}</td></tr></tfoot>
         </table>
         <p className="mt-8 text-[14px]">{paid ? <>Paid{inv.paidAt ? ` on ${dayLabel(inv.paidAt.slice(0, 10))}` : ""}{inv.method ? ` by ${inv.method}` : ""}. Thank you.</> : <>Taken on {dayLabel(firstOfPeriod(period))}.</>}</p>

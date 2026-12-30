@@ -280,3 +280,12 @@ Sidebar "Billing" (`/finance/billing`): $20.99 a month, taken on the 1st, billed
 
 ### Online payments with Square (update 156)
 Customers pick an amount on the portal Payments page and pay on Square's own page (bank account or card; we never see the numbers). Square calls `/api/square/webhook` (signature checked), and a COMPLETED payment is recorded once as method "square" (a repeat does nothing). A payment that later FAILS or is returned (bank payments can) is voided. If money was taken but can't be posted (account paid off meanwhile, or a different amount), it shows as "needs a look" on the staff Payments page. The Pay online box only appears when `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID` and `SQUARE_WEBHOOK_SIGNATURE_KEY` are set in Vercel. Use `SQUARE_ENV=sandbox` with sandbox keys first. Subscribe the webhook to `payment.updated` at `https://staff.autoonemotorstx.com/api/square/webhook` (or set `SQUARE_WEBHOOK_URL` to exactly what you registered). No card surcharge is added.
+
+## Financing autopay (update 157)
+
+- Customers save a card (and an optional backup) under **Autopay** in their portal. The card box is Square's; the number never reaches our server. Needs `SQUARE_APPLICATION_ID` (public) plus the existing `SQUARE_ACCESS_TOKEN` and `SQUARE_LOCATION_ID`. Without them the Autopay screen says it is not available.
+- The 5-minute timer (`/api/cron/tick`) runs `runAutopay`. From **9:00 AM Texas time**, for each account with autopay that owes money (past due plus today's payment): try the main card; if it fails, the backup (if any). Next day: main again, then backup. If everything fails, the customer gets one text and the account is flagged **Urgent** (red badge on the landing card, Urgent tab, notification bell, banner on the account). A payment of any kind clears the flag; staff can also press "I contacted them".
+- Every try has its own Square idempotency key and its own row in `bhph_autopay_attempts`, so the same try never charges twice.
+- Card fees are paid by the customer, capped at the lesser of $10 or 5% of the payment (Texas Finance Code 348.416). The owner can switch the fee off on the Payments page. Only the payment (not the fee) counts toward the balance.
+- Staff can fix a customer's name, phone and email (More Actions, Edit customer info). Changing the phone turns off the old number's sign-in and can text the new number a link.
+- Finance software bill: $22.99, every 6 months (January 1 and July 1, starting January 1, 2027).

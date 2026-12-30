@@ -4,7 +4,7 @@ import Badge from "@/components/fin/Badge";
 import DbNotice from "@/components/ui/DbNotice";
 import { dbState, fresh } from "@/lib/db";
 import { requireLoansStaff } from "@/lib/bhph/guard";
-import { dayLabel, FIN_BILLED_BY, FIN_FIRST_MONTH, FIN_PLAN_NAME, periodLabel } from "@/lib/bhph/finbill-core";
+import { dayLabel, FIN_BILLED_BY, FIN_FIRST_MONTH, FIN_PLAN_NAME, termLabel } from "@/lib/bhph/finbill-core";
 import { finInvoices, nextCharge } from "@/lib/bhph/finbill-store";
 import { money } from "@/lib/billing/types";
 
@@ -21,8 +21,8 @@ export default async function FinBillingPage() {
     <div className="mx-auto max-w-[900px] space-y-6 p-4 sm:p-6">
       <section className="f-card p-6">
         <p className="text-[13px] font-medium text-[var(--f-muted)]">{FIN_PLAN_NAME}</p>
-        <p className="mt-1 text-[2.25rem] font-semibold leading-none tracking-tight">{money(next.cents)}<span className="text-lg font-medium text-[var(--f-muted)]"> a month</span></p>
-        <p className="mt-3 text-[15px]">Taken on the 1st of every month.</p>
+        <p className="mt-1 text-[2.25rem] font-semibold leading-none tracking-tight">{money(next.cents)}<span className="text-lg font-medium text-[var(--f-muted)]"> every 6 months</span></p>
+        <p className="mt-3 text-[15px]">Taken on January 1 and July 1.</p>
         <p className="mt-1 text-[14px] text-[var(--f-muted)]">{invoices.length === 0 ? `First bill: ${dayLabel(next.day)}.` : `Next bill: ${dayLabel(next.day)}.`} Billed by {FIN_BILLED_BY}.</p>
       </section>
 
@@ -35,7 +35,7 @@ export default async function FinBillingPage() {
             {invoices.map((i) => (
               <li key={i.period}>
                 <Link href={`/finance/billing/${i.period}`} className="flex items-center gap-4 px-5 py-4 hover:bg-[#f9fafb]">
-                  <span className="min-w-0 flex-1"><span className="block font-medium">{periodLabel(i.period)}</span><span className="block text-[13px] text-[var(--f-muted)]">{i.number}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block font-medium">{termLabel(i.period)}</span><span className="block text-[13px] text-[var(--f-muted)]">{i.number}</span></span>
                   <span className="font-medium tabular-nums">{money(i.cents)}</span>
                   <Badge tone={i.status === "paid" ? "paid" : "soon"}>{i.status === "paid" ? "Paid" : "Due"}</Badge>
                 </Link>

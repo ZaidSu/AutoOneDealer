@@ -6,6 +6,7 @@ import { PORTAL_HOST } from "@/lib/portal-host";
 import { clearPortalSession, getPortalPhone, portalBase, setPortalSession } from "@/lib/bhph/portal-session";
 import { sendResetCode } from "@/lib/bhph/portal-send";
 import * as portal from "@/lib/bhph/portal-store";
+import { removeAutopay, saveCard } from "@/lib/bhph/autopay-store";
 import { createCheckout } from "@/lib/bhph/square-store";
 
 export type PortalResult = { ok: true; message?: string; url?: string } | { ok: false; error: string };
@@ -88,4 +89,22 @@ export async function startOnlinePaymentAction(loanId: string, cents: number): P
   if (!UUID.test(loanId)) return { ok: false, error: "Refresh the page and try again." };
   const r = await createCheckout(phone, loanId, Math.round(Number(cents)));
   return r.ok ? { ok: true, url: r.url } : r;
+}
+
+// --- autopay (customer side) ---
+const LOAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export async function saveCardAction(loanId: string, role: "main" | "backup", token: string, agreed: boolean): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  if (!LOAN_ID.test(loanId) || (role !== "main" && role !== "backup")) return { ok: false, error: "Refresh the page and try again." };
+  const r = await saveCard(phone, loanId, role, String(token ?? ""), Boolean(agreed));
+  return r.ok ? { ok: true, message: `${r.label} saved.` } : r;
+}
+export async function turnOffAutopayAction(loanId: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  const own = (await portal.accountsFor(phone)).some((a) => a.id === loanId);
+  if (!own) return { ok: false, error: "Refresh the page and try again." };
+  await removeAutopay(loanId, `portal:${phone}`);
+  return { ok: true, message: "Autopay is off." };
 }

@@ -595,6 +595,43 @@ create table if not exists bhph_online_payments (
 create index if not exists bhph_online_order on bhph_online_payments (square_order_id);
 create index if not exists bhph_online_loan on bhph_online_payments (loan_id);
 alter table bhph_online_payments enable row level security;
+-- v45: autopay (cards saved on Square, charged at 9am on the due date), the urgent-contact flag, and the card fee on online payments
+alter table bhph_loans add column if not exists urgent_at timestamptz;
+alter table bhph_loans add column if not exists urgent_reason text;
+alter table bhph_online_payments add column if not exists fee_cents bigint not null default 0;
+create table if not exists bhph_autopay (
+  loan_id uuid primary key references bhph_loans(id),
+  square_customer_id text not null,
+  main_card_id text not null,
+  main_label text not null,
+  backup_card_id text,
+  backup_label text,
+  enabled boolean not null default true,
+  consent_at timestamptz not null,
+  consent_text text not null,
+  consent_phone text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table bhph_autopay enable row level security;
+create table if not exists bhph_autopay_attempts (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references bhph_loans(id),
+  due_on date not null,
+  day_no integer not null,
+  slot text not null,
+  amount_cents bigint not null,
+  fee_cents bigint not null default 0,
+  status text not null default 'trying',
+  square_payment_id text,
+  payment_id uuid,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (loan_id, due_on, day_no, slot)
+);
+create index if not exists bhph_autopay_attempts_pay on bhph_autopay_attempts (square_payment_id);
+alter table bhph_autopay_attempts enable row level security;
 `;
 
 export async function setupDatabase(): Promise<void> {

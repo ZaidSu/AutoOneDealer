@@ -6,6 +6,8 @@ import { getStaffSession } from "@/lib/auth/session";
 import { FREQUENCIES, todayInTexas, type Freq } from "@/lib/bhph/loan-math";
 import { centsFromTyped, centsFromTypedOrZero, isDay } from "@/lib/bhph/money";
 import * as store from "@/lib/bhph/store";
+import { clearUrgent, removeAutopay } from "@/lib/bhph/autopay-store";
+import { setFeeOn } from "@/lib/bhph/fee-store";
 import { sendPortalInvite } from "@/lib/bhph/portal-send";
 
 export type LoanActionResult = { ok: true; message?: string; id?: string; portal?: "sent" | "failed" | "off" } | { ok: false; error: string };
@@ -171,3 +173,46 @@ export async function setLoanStateAction(loanId: string, to: string, note: strin
 }
 
 // ---- Titles ----
+
+// ---- Customer info, urgent flag, autopay, fees ----
+export async function editCustomerAction(loanId: string, input: { name: string; phone: string; email: string; sendLink: boolean }): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(loanId)) return fail("That loan isn't there anymore.");
+  const name = clean(input.name, 120);
+  const phone = digits(input.phone);
+  const email = clean(input.email, 160).toLowerCase();
+  if (name.length < 2) return fail("Enter the customer's name.");
+  if (phone.length !== 10) return fail("Enter the customer's phone number (10 digits).");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("That email doesn't look right.");
+  const r = await store.updateCustomer(loanId, { name, phone, email: email || null }, staff.email);
+  if (!r.ok) return fail(r.error);
+  if (r.phoneChanged && input.sendLink) {
+    const sent = await sendPortalInvite(loanId, name, phone, staff.email);
+    return { ok: true, message: sent.status === "sent" ? "Saved. The new number got a text with a link to create a password." : "Saved. The text with the password link did not go out: use More Actions, Customer sign-in." };
+  }
+  return { ok: true, message: r.phoneChanged ? "Saved. The old number's sign-in was turned off. Use Customer sign-in to give the new number a link." : "Saved." };
+}
+
+export async function clearUrgentAction(loanId: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(loanId)) return fail("That loan isn't there anymore.");
+  await clearUrgent(loanId);
+  return { ok: true, message: "Marked as contacted." };
+}
+
+export async function removeAutopayStaffAction(loanId: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(loanId)) return fail("That loan isn't there anymore.");
+  await removeAutopay(loanId, staff.email);
+  return { ok: true, message: "Autopay turned off and the saved cards were removed." };
+}
+
+export async function setCardFeeAction(on: boolean): Promise<LoanActionResult> {
+  const staff = await getStaffSession();
+  if (!staff || !(staff.role === "owner" || staff.role === "developer")) return fail("Only the owner can change this.");
+  await setFeeOn(Boolean(on));
+  return { ok: true, message: on ? "Customers pay the card fee." : "Card fee turned off." };
+}

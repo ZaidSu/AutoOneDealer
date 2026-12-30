@@ -105,6 +105,14 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     report.checkIns = `failed: ${error instanceof Error ? error.message : "unknown"}`;
   }
+  // Financing autopay: from 9 AM Texas time, charges the saved cards for payments due (does nothing before then).
+  try {
+    const { runAutopay } = await import("@/lib/bhph/autopay-store");
+    const a = left() > 8_000 ? await runAutopay() : null;
+    if (a && (a.paid || a.failed || a.urgent)) report.financingAutopay = `paid ${a.paid}, failed tries ${a.failed}, urgent ${a.urgent}`;
+  } catch (error) {
+    report.financingAutopay = `failed: ${error instanceof Error ? error.message : "unknown"}`;
+  }
   try {
     if (left() < 6_000) throw new Error("out of time this run, will continue next run");
     if (stripeBillingOn()) {

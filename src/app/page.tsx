@@ -18,11 +18,11 @@ export default async function Home() {
   if (!staff) redirect("/login");
   if (!can.viewLoans(staff.role)) redirect("/dashboard");
   const today = todayInTexas();
-  let finance: { open: number; late: number; dueWeek: number } | null = null;
+  let finance: { open: number; late: number; dueWeek: number; urgent: number } | null = null;
   try {
     if ((await dbState()) === "ready") {
       const s = summarize(await listLoans(), today);
-      finance = { open: s.open.length, late: s.late.length, dueWeek: s.dueWeek.length };
+      finance = { open: s.open.length, late: s.late.length, dueWeek: s.dueWeek.length, urgent: s.urgent.length };
     }
   } catch { /* the cards still work without the numbers */ }
   const parts = staff.name.trim().split(/\s+/);

@@ -15,8 +15,9 @@ export async function GET() {
   const loans = await listLoans();
   const sum = summarize(loans, today);
   const items: { id: string; text: string; href: string }[] = [];
+  if (sum.urgent.length) items.push({ id: "urgent", text: `${sum.urgent.length} URGENT: autopay failed, contact ${sum.urgent.length === 1 ? "this customer" : "these customers"}`, href: "/loans?view=urgent" });
   if (sum.late.length) items.push({ id: "late", text: `${sum.late.length} past-due account${sum.late.length === 1 ? "" : "s"}, ${dollars(sum.late.reduce((a, l) => a + l.money.lateCents, 0))} behind`, href: "/loans?view=late" });
   if (sum.dueToday.length) items.push({ id: "today", text: `${sum.dueToday.length} payment${sum.dueToday.length === 1 ? "" : "s"} due today`, href: "/finance" });
   if (sum.brokenPromises.length) items.push({ id: "promises", text: `${sum.brokenPromises.length} broken promise${sum.brokenPromises.length === 1 ? "" : "s"} to pay`, href: "/loans?view=late" });
-  return NextResponse.json({ late: sum.late.length, dueToday: sum.dueToday.length, items });
+  return NextResponse.json({ urgent: sum.urgent.length, late: sum.late.length, dueToday: sum.dueToday.length, items });
 }

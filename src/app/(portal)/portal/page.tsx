@@ -3,6 +3,7 @@ import Icon from "@/components/fin/Icon";
 import Badge from "@/components/fin/Badge";
 import { Progress } from "@/components/fin/charts";
 import { dayShort, dayText, dollars } from "@/lib/bhph/money";
+import { autopayConfigured, getAutopay } from "@/lib/bhph/autopay-store";
 import { requirePortal } from "@/lib/bhph/portal-session";
 import PortalFrame from "./PortalFrame";
 import Switcher from "./Switcher";
@@ -18,12 +19,14 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const pct = acct.financedCents > 0 ? (acct.paidCents / acct.financedCents) * 100 : 0;
   const open = acct.state === "active";
   const behind = acct.lateCents > 0;
+  const needAutopay = open && autopayConfigured() && !(await getAutopay(acct.id).catch(() => null));
   return (
     <PortalFrame active="">
       <p className="text-[var(--f-muted)]">Hello,</p>
       <h1 className="mb-4 text-[1.6rem] font-semibold leading-tight tracking-tight">{acct.customerName.split(" ")[0]}</h1>
       <Switcher accounts={accounts} current={acct.id} href={base || "/"} />
 
+      {needAutopay && <Link href={`${base}/autopay?a=${acct.id}`} className="mb-4 flex items-center justify-between rounded-xl border border-[var(--f-line)] bg-[var(--f-blue-soft)] px-4 py-3 text-sm font-semibold text-[#1d4ed8]">Set up autopay so you never miss a payment<Icon name="chevron" className="size-4" /></Link>}
       <section className="f-card p-5" aria-label="Balance">
         <p className="text-[13px] font-medium text-[var(--f-muted)]">Remaining balance</p>
         <p className="num mt-1 text-[2.4rem] font-semibold leading-none tracking-tight">{dollars(acct.leftCents)}</p>

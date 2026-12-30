@@ -9,10 +9,10 @@ import { dayShort, dollars } from "@/lib/bhph/money";
 
 export type LoanListRow = {
   id: string; accountNo: string; customerName: string; phone: string | null; vehicle: string; vin: string | null; vinEnding: string | null;
-  state: string; word: string; tone: Tone; daysLate: number; lateCents: number; leftCents: number; nextDue: string | null; nextCents: number | null;
+  urgent: string | null; autopayOn: boolean; state: string; word: string; tone: Tone; daysLate: number; lateCents: number; leftCents: number; nextDue: string | null; nextCents: number | null;
   lastPaidOn: string | null; promise: { amountCents: number; promisedFor: string; kept: boolean; broken: boolean } | null;
 };
-type Tab = "all" | "current" | "soon" | "late" | "hold" | "paid";
+type Tab = "all" | "urgent" | "current" | "soon" | "late" | "hold" | "paid";
 const PAGE = 25;
 const SORTS = [["urgent", "Most urgent"], ["name", "Customer A to Z"], ["balance", "Highest balance"], ["next", "Next payment date"]] as const;
 
@@ -31,6 +31,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
       all: open,
       current: rows.filter((r) => r.state === "active" && r.daysLate === 0 && r.tone !== "soon"),
       soon: rows.filter((r) => r.state === "active" && r.daysLate === 0 && r.tone === "soon"),
+      urgent: rows.filter((r) => r.urgent !== null && (r.state === "active" || r.state === "on_hold")),
       late: rows.filter((r) => r.state === "active" && r.daysLate > 0),
       hold: rows.filter((r) => r.state === "on_hold"),
       paid: rows.filter((r) => r.state === "paid_off" || r.state === "closed" || r.state === "repossessed"),
@@ -53,7 +54,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
     return [...list].sort(cmp[sort]);
   }, [rows, groups, tab, needle, digits, sort, by]);
 
-  const tabs: [Tab, string][] = [["all", "All Accounts"], ["current", "Current"], ["soon", "Due Soon"], ["late", "Past Due"], ["hold", "On Hold"], ["paid", "Paid in Full"]];
+  const tabs: [Tab, string][] = [["all", "All Accounts"], ["urgent", "Urgent"], ["current", "Current"], ["soon", "Due Soon"], ["late", "Past Due"], ["hold", "On Hold"], ["paid", "Paid in Full"]];
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const slice = shown.slice(page * PAGE, page * PAGE + PAGE);
   const money = (r: LoanListRow) => (r.state === "active" || r.state === "on_hold");
@@ -73,7 +74,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
         <div className="f-tabs px-4" role="tablist" aria-label="Account status">
           {tabs.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={!needle && tab === id} onClick={() => { setTab(id); setQ(""); }}>
-              {label}<span className={`f-count ${id === "late" && groups.late.length > 0 ? "alert" : ""}`}>{groups[id].length}</span>
+              {label}<span className={`f-count ${(id === "late" || id === "urgent") && groups[id].length > 0 ? "alert" : ""}`}>{groups[id].length}</span>
             </button>
           ))}
         </div>
@@ -81,7 +82,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
         {slice.length === 0 ? (
           <div className="px-6 py-14 text-center">
             <span className="mx-auto grid size-12 place-items-center rounded-xl bg-[#f2f4f7] text-[#667085]"><Icon name="accounts" className="size-6" /></span>
-            <p className="mt-4 font-semibold">{needle || by ? "No account matches that." : rows.length === 0 ? "No financing accounts yet" : tab === "late" ? "Nobody is past due" : "No accounts in this list"}</p>
+            <p className="mt-4 font-semibold">{needle || by ? "No account matches that." : rows.length === 0 ? "No financing accounts yet" : tab === "urgent" ? "Nothing urgent" : tab === "late" ? "Nobody is past due" : "No accounts in this list"}</p>
             {!needle && !by && rows.length === 0 && (<><p className="mx-auto mt-1 max-w-sm text-[var(--f-muted)]">Add each financed vehicle once, then take payments, print receipts and see who is behind.</p><Link href="/loans/new" className="btn btn-primary mt-5">New Financing Account</Link></>)}
           </div>
         ) : (<>

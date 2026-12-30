@@ -42,6 +42,8 @@ export type Loan = {
   word: string;
   tone: Tone;
   promise: Promise_ | null;
+  urgent: { at: string; reason: string } | null; // autopay failed twice: someone has to contact the customer
+  autopayOn: boolean;
 };
 
 export type Payment = {
@@ -65,6 +67,8 @@ function toLoan(r: Row, today: string): Loan {
   const loan: Loan = {
     id: r.id as string,
     accountNo: `AO-${1000 + n(r.account_no)}`,
+    urgent: r.urgent_at ? { at: r.urgent_at as string, reason: (r.urgent_reason as string) ?? "" } : null,
+    autopayOn: Boolean(r.autopay_on),
     customerName: r.customer_name as string,
     phone: (r.phone as string) ?? null,
     email: (r.email as string) ?? null,
@@ -119,7 +123,8 @@ export function termsOf(l: Pick<Loan, "startingCents" | "adjustmentCents" | "pay
 const LOAN_SELECT = (sql: Sql | TransactionSql) => sql`
   select l.id, l.account_no, l.customer_name, l.phone, l.email, l.vehicle, l.vin, l.vin_ending, l.stock_number, l.contract_date::text as contract_date,
          l.starting_cents, l.balance_as_of::text as balance_as_of, l.payment_cents, l.frequency, l.semimonthly_days, l.first_due::text as first_due,
-         l.behind_at_start_cents, l.behind_since::text as behind_since, l.official_system, l.official_account, l.status, l.status_note, l.created_at,
+         l.behind_at_start_cents, l.behind_since::text as behind_since, l.urgent_at::text as urgent_at, l.urgent_reason,
+         exists (select 1 from bhph_autopay ap where ap.loan_id = l.id and ap.enabled) as autopay_on, l.official_system, l.official_account, l.status, l.status_note, l.created_at,
          coalesce((select sum(amount_cents) from bhph_adjustments a where a.loan_id = l.id), 0) as adjustment_cents,
          coalesce((select sum(amount_cents) from bhph_payments p where p.loan_id = l.id and p.voided_at is null), 0) as paid_cents,
          (select max(paid_on)::text from bhph_payments p where p.loan_id = l.id and p.voided_at is null) as last_paid_on,
@@ -249,6 +254,7 @@ export async function recordPayment(p: PaymentInput, by: string, now = new Date(
       insert into bhph_payments (loan_id, amount_cents, paid_on, method, reference, taken_by, note, client_request_id, recorded_by)
       values (${p.loanId}, ${p.amountCents}, ${p.paidOn}, ${p.method}, ${p.reference}, ${p.takenBy}, ${p.note}, ${p.requestId}, ${by})
       returning id, receipt_no, loan_id, amount_cents, paid_on::text as paid_on, method, reference, taken_by, note, recorded_by, created_at, voided_at, voided_by, void_reason`;
+    await tx`update bhph_loans set urgent_at = null, urgent_reason = null where id = ${p.loanId} and urgent_at is not null`;
     await log(tx, p.loanId, "payment", `${dollars(p.amountCents)} ${p.method}, receipt ${row.receipt_no}, taken by ${p.takenBy}`, by);
     return { ok: true as const, payment: toPayment(row), again: false };
   });
@@ -318,6 +324,26 @@ export async function addNote(loanId: string, body: string, by: string): Promise
 const STATE_LABEL: Record<LoanState, string> = { active: "Active", on_hold: "On hold", paid_off: "Paid off", repossessed: "Repossessed", closed: "Closed" };
 
 /** Changes what kind of loan this is. "Paid off" only when nothing is left to pay. */
+/** Fix a customer's name, phone or email. If the phone changed, the old number's sign-in is turned off (unless another account still uses it). */
+export async function updateCustomer(loanId: string, c: { name: string; phone: string; email: string | null }, by: string): Promise<{ ok: true; phoneChanged: boolean; oldPhone: string | null } | { ok: false; error: string }> {
+  const sql = await readyDb();
+  if (!sql) return { ok: false, error: "This turns on when the database is connected." };
+  return sql.begin(async (tx) => {
+    const [l] = await tx`select customer_name, phone, email from bhph_loans where id = ${loanId} for update`;
+    if (!l) return { ok: false as const, error: "That loan isn't there anymore. Refresh the page." };
+    await tx`update bhph_loans set customer_name = ${c.name}, phone = ${c.phone}, email = ${c.email} where id = ${loanId}`;
+    const oldPhone = (l.phone as string) ?? null;
+    const phoneChanged = oldPhone !== c.phone;
+    if (phoneChanged && oldPhone) {
+      const [other] = await tx`select 1 as x from bhph_loans where phone = ${oldPhone} and id <> ${loanId} limit 1`;
+      if (!other) await tx`delete from bhph_portal_users where phone = ${oldPhone}`;
+    }
+    const changes = [l.customer_name !== c.name && "name", phoneChanged && "phone", (l.email ?? null) !== c.email && "email"].filter(Boolean).join(", ");
+    if (changes) await log(tx, loanId, "customer", `Changed ${changes}${phoneChanged ? ` (phone ${oldPhone ?? "none"} to ${c.phone})` : ""}`, by);
+    return { ok: true as const, phoneChanged, oldPhone };
+  });
+}
+
 export async function setLoanState(loanId: string, to: LoanState, note: string | null, by: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const sql = await readyDb();
   if (!sql) return { ok: false, error: "This turns on when the database is connected." };
@@ -348,7 +374,8 @@ export function summarize(loans: Loan[], today: string) {
   const dueWeek = active.filter((l) => l.money.daysLate === 0 && l.money.next && l.money.next.due >= today && l.money.next.due <= week);
   const unreleased = loans.filter((l) => l.state === "active" && l.money.leftCents === 0);
   const brokenPromises = active.filter((l) => l.promise && !l.promise.kept && l.promise.promisedFor < today);
-  return { open, active, late, dueToday, dueWeek, unreleased, brokenPromises };
+  const urgent = open.filter((l) => l.urgent);
+  return { open, active, late, dueToday, dueWeek, unreleased, brokenPromises, urgent };
 }
 
 export type ReportPaymentRow = { id: string; loanId: string; receiptNo: number; paidOn: string; customerName: string; vehicle: string; amountCents: number; method: string; reference: string | null; takenBy: string; voided: boolean; voidReason: string | null };

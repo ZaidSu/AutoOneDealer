@@ -1,4 +1,5 @@
 import Icon from "@/components/fin/Icon";
+import { getFeeOn } from "@/lib/bhph/fee-store";
 import { squareConfigured } from "@/lib/bhph/square-store";
 import { dayText, dollars } from "@/lib/bhph/money";
 import { requirePortal } from "@/lib/bhph/portal-session";
@@ -37,7 +38,7 @@ export default async function PortalPayments({ searchParams }: { searchParams: P
         </section>
       )}
       {squareConfigured() && acct.leftCents > 0 && (
-        <div className="mt-6"><PayOnline loanId={acct.id} leftCents={acct.leftCents} options={amounts.filter(([, c]) => c >= 100).map(([label, cents]) => ({ label, cents: Math.min(cents, acct.leftCents) }))} /></div>
+        <div className="mt-6"><PayOnline feeOn={await getFeeOn()} loanId={acct.id} leftCents={acct.leftCents} options={amounts.filter(([, c]) => c >= 100).map(([label, cents]) => ({ label, cents: Math.min(cents, acct.leftCents) }))} /></div>
       )}
       <h2 className="section-title mb-2 mt-6">{squareConfigured() ? "Other ways to pay" : "Ways to pay"}</h2>
       {methods.length === 0 ? <p className="f-card p-5 text-[var(--f-muted)]">Ask the dealership how to pay.</p> : (

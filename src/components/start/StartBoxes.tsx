@@ -7,7 +7,7 @@ import Icon from "@/components/fin/Icon";
 import Wordmark from "@/components/fin/Wordmark";
 import "@/components/fin/fin.css";
 
-export type StartData = { name: string; initials: string; role: string; dateLabel: string; canFinance: boolean; finance: { open: number; late: number; dueWeek: number } | null };
+export type StartData = { name: string; initials: string; role: string; dateLabel: string; canFinance: boolean; finance: { open: number; late: number; dueWeek: number; urgent: number } | null };
 
 function Arrow({ busy }: { busy: boolean }) {
   return busy ? <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="chevron" className="size-4" />;
@@ -55,14 +55,17 @@ export default function StartBoxes({ data }: { data: StartData }) {
         <p className="mt-1 text-[var(--f-muted)]">{data.dateLabel}</p>
 
         <section aria-label="Workspaces" className="mt-8 grid gap-5 md:grid-cols-2">
-          <Link href="/dashboard" onClick={() => setGoing("crm")} className="f-card group flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
-            <span className="grid size-11 place-items-center rounded-xl bg-[#eef2f6] text-[#344054]"><Icon name="chat" className="size-6" /></span>
+          <Link href="/dashboard" onClick={() => setGoing("crm")} className="group flex flex-col rounded-2xl border border-[#1d4ed8] bg-gradient-to-br from-[#1d4ed8] via-[#2563eb] to-[#0ea5e9] p-6 text-white shadow-[0_12px_28px_-12px_rgba(37,99,235,0.65)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-12px_rgba(37,99,235,0.75)]">
+            <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white"><Icon name="chat" className="size-6" /></span>
             <h2 className="mt-5 text-xl font-semibold tracking-tight">Customer Management</h2>
-            <p className="mt-1.5 text-[var(--f-muted)]">Leads, texts, emails, appointments, inventory and the AI that answers customers.</p>
-            <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-[var(--f-brand)]">Open Customer Management<Arrow busy={going === "crm"} /></span>
+            <p className="mt-1.5 text-white/85">Leads, texts, emails, appointments, inventory and the AI that answers customers.</p>
+            <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-white">Open Customer Management<Arrow busy={going === "crm"} /></span>
           </Link>
           {data.canFinance && (
-            <Link href="/finance" onClick={() => setGoing("fin")} className="f-card group flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
+            <Link href={data.finance && data.finance.urgent > 0 ? "/loans?view=urgent" : "/finance"} onClick={() => setGoing("fin")} className="f-card group relative flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
+              {data.finance && data.finance.urgent > 0 && (
+                <span role="status" aria-label={`${data.finance.urgent} urgent`} className="absolute -left-2 -top-2 flex h-7 min-w-7 items-center justify-center gap-1 rounded-full bg-[#d92d20] px-2 text-[12px] font-bold uppercase tracking-wide text-white shadow-[0_4px_10px_-2px_rgba(217,45,32,0.6)]">{data.finance.urgent} Urgent</span>
+              )}
               <span className="grid size-11 place-items-center rounded-xl bg-[var(--f-red-soft)] text-[var(--f-brand)]"><Icon name="payments" className="size-6" /></span>
               <h2 className="mt-5 text-xl font-semibold tracking-tight">In-House Financing</h2>
               <p className="mt-1.5 text-[var(--f-muted)]">Manage financing accounts, payments, past-due balances and reports.</p>
