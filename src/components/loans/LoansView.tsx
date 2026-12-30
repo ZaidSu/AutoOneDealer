@@ -8,7 +8,7 @@ import type { Tone } from "@/lib/bhph/loan-math";
 import { dayShort, dollars } from "@/lib/bhph/money";
 
 export type LoanListRow = {
-  id: string; accountNo: string; customerName: string; phone: string | null; vehicle: string; vinEnding: string | null; stockNumber: string | null;
+  id: string; accountNo: string; customerName: string; phone: string | null; vehicle: string; vin: string | null; vinEnding: string | null;
   state: string; word: string; tone: Tone; daysLate: number; lateCents: number; leftCents: number; nextDue: string | null; nextCents: number | null;
   lastPaidOn: string | null; promise: { amountCents: number; promisedFor: string; kept: boolean; broken: boolean } | null;
 };
@@ -41,7 +41,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
   const digits = needle.replace(/\D/g, "");
   const shown = useMemo(() => {
     let list = needle
-      ? rows.filter((r) => r.customerName.toLowerCase().includes(needle) || r.accountNo.toLowerCase().includes(needle) || (digits.length >= 3 && (r.phone ?? "").includes(digits)) || (r.vinEnding ?? "").toLowerCase().includes(needle) || (r.stockNumber ?? "").toLowerCase() === needle || r.vehicle.toLowerCase().includes(needle))
+      ? rows.filter((r) => r.customerName.toLowerCase().includes(needle) || r.accountNo.toLowerCase().includes(needle) || (digits.length >= 3 && (r.phone ?? "").includes(digits)) || ((r.vin ?? r.vinEnding) ?? "").toLowerCase().includes(needle) || r.vehicle.toLowerCase().includes(needle))
       : groups[tab];
     if (by) list = list.filter((r) => r.nextDue && r.nextDue <= by);
     const cmp: Record<string, (a: LoanListRow, b: LoanListRow) => number> = {
@@ -64,7 +64,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
         <div className="flex flex-wrap items-center gap-3 p-4">
           <div className="relative min-w-[240px] flex-1">
             <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-[#98a2b3]" />
-            <input className="input !mt-0 !pl-10" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, account, VIN or stock number" aria-label="Search accounts" autoComplete="off" />
+            <input className="input !mt-0 !pl-10" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, account number, VIN or car" aria-label="Search accounts" autoComplete="off" />
           </div>
           <label className="field flex items-center gap-2 !text-[13px]">Next payment by<input type="date" className="input !mt-0 !w-auto" value={by} onChange={(e) => setBy(e.target.value)} /></label>
           <label className="field flex items-center gap-2 !text-[13px]">Sort<select className="input !mt-0 !w-auto" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -92,7 +92,7 @@ export default function LoansView({ rows, today, initialTab = "all" }: { rows: L
                 {slice.map((r) => (
                   <tr key={r.id} className="f-row">
                     <td><Link href={`/loans/${r.id}`} className="block"><span className="block font-medium hover:underline">{r.customerName}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.accountNo}{r.phone ? ` · ${r.phone.replace(/^(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")}` : ""}</span></Link></td>
-                    <td><span className="block">{r.vehicle}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.vinEnding ? `VIN …${r.vinEnding}` : ""}{r.stockNumber ? ` · ${r.stockNumber}` : ""}</span></td>
+                    <td><span className="block">{r.vehicle}</span><span className="block text-[13px] text-[var(--f-muted)]">{r.vin ? `VIN ${r.vin}` : r.vinEnding ? `VIN …${r.vinEnding}` : ""}</span></td>
                     <td className="r num font-medium">{money(r) ? dollars(r.leftCents) : "—"}</td>
                     <td>{r.state === "active" && r.nextDue ? <><span className="block num">{dollars(r.nextCents ?? 0)}</span><span className="block text-[13px] text-[var(--f-muted)]">{dayShort(r.nextDue)}</span></> : <span className="text-[var(--f-muted)]">—</span>}</td>
                     <td className="r num">{r.lateCents > 0 ? <span className="font-semibold text-[var(--f-red-text)]">{dollars(r.lateCents)}<span className="block text-[12px] font-normal">{r.daysLate} days</span></span> : <span className="text-[var(--f-muted)]">—</span>}</td>

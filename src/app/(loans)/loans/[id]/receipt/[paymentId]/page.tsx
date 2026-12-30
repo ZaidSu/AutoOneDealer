@@ -51,7 +51,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
           <p className={`text-4xl font-bold tabular-nums ${voided ? "line-through" : ""}`}>{dollars(p.amountCents)}</p>
         </div>
         {!voided && (
-          <p className="mt-4 text-center text-[15px]">Balance after this payment: <span className="font-semibold">{dollars(leftAfterCents)}</span><br /><span className="text-sm text-muted">Tracked balance. The official balance is in {loan.officialSystem}.</span></p>
+          <p className="mt-4 text-center text-[15px]">Balance after this payment: <span className="font-semibold">{dollars(leftAfterCents)}</span><br /><span className="text-sm text-muted">Balance as tracked in Auto One Finance.</span></p>
         )}
         {voided && <p className="mt-4 text-center text-[15px] text-signal-dark">This receipt was voided: {p.voidReason}</p>}
       </article>

@@ -55,11 +55,17 @@ export default function StartBoxes({ data }: { data: StartData }) {
         <p className="mt-1 text-[var(--f-muted)]">{data.dateLabel}</p>
 
         <section aria-label="Workspaces" className="mt-8 grid gap-5 md:grid-cols-2">
+          <Link href="/dashboard" onClick={() => setGoing("crm")} className="f-card group flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
+            <span className="grid size-11 place-items-center rounded-xl bg-[#eef2f6] text-[#344054]"><Icon name="chat" className="size-6" /></span>
+            <h2 className="mt-5 text-xl font-semibold tracking-tight">Customer Management</h2>
+            <p className="mt-1.5 text-[var(--f-muted)]">Leads, texts, emails, appointments, inventory and the AI that answers customers.</p>
+            <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-[var(--f-brand)]">Open Customer Management<Arrow busy={going === "crm"} /></span>
+          </Link>
           {data.canFinance && (
             <Link href="/finance" onClick={() => setGoing("fin")} className="f-card group flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
               <span className="grid size-11 place-items-center rounded-xl bg-[var(--f-red-soft)] text-[var(--f-brand)]"><Icon name="payments" className="size-6" /></span>
               <h2 className="mt-5 text-xl font-semibold tracking-tight">In-House Financing</h2>
-              <p className="mt-1.5 text-[var(--f-muted)]">Manage financing accounts, payments, past-due balances, titles and reports.</p>
+              <p className="mt-1.5 text-[var(--f-muted)]">Manage financing accounts, payments, past-due balances and reports.</p>
               {data.finance && (
                 <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-[var(--f-line)] pt-4 text-[13px]">
                   <div><dt className="text-[var(--f-muted)]">Open accounts</dt><dd className="num text-lg font-semibold">{data.finance.open}</dd></div>
@@ -70,12 +76,6 @@ export default function StartBoxes({ data }: { data: StartData }) {
               <span className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--f-brand)]">Open Financing<Arrow busy={going === "fin"} /></span>
             </Link>
           )}
-          <Link href="/dashboard" onClick={() => setGoing("crm")} className="f-card group flex flex-col p-6 transition hover:border-[#d0d5dd] hover:shadow-[0_8px_24px_-12px_rgba(16,24,40,0.18)]">
-            <span className="grid size-11 place-items-center rounded-xl bg-[#eef2f6] text-[#344054]"><Icon name="chat" className="size-6" /></span>
-            <h2 className="mt-5 text-xl font-semibold tracking-tight">Customer Management</h2>
-            <p className="mt-1.5 text-[var(--f-muted)]">Leads, texts, emails, appointments, inventory and the AI that answers customers.</p>
-            <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-[var(--f-brand)]">Open Customer Management<Arrow busy={going === "crm"} /></span>
-          </Link>
         </section>
 
         {data.canFinance && (

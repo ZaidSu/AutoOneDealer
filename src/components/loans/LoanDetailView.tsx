@@ -117,13 +117,13 @@ export default function LoanDetailView({ detail, schedule, staff, today, openPay
         )}
         {tab === "payments" && <Payments detail={detail} onChange={done} />}
         {tab === "schedule" && <Schedule rows={schedule} />}
-        {tab === "customer" && <Defs rows={[["Name", loan.customerName], ["Phone", loan.phone ?? "Not entered"], ["Email", loan.email ?? "Not entered"], ["Official system", `${loan.officialSystem}${loan.officialAccount ? `, account ${loan.officialAccount}` : ""}`]]} />}
+        {tab === "customer" && <Defs rows={[["Name", loan.customerName], ["Phone", loan.phone ?? "Not entered"], ["Email", loan.email ?? "Not entered"]] } />}
         {tab === "vehicle" && <Defs rows={[["Vehicle", loan.vehicle], ["VIN", loan.vin ?? (loan.vinEnding ? `Ends ${loan.vinEnding}` : "Not entered")], ["Stock number", loan.stockNumber ?? "Not entered"], ["Contract date", loan.contractDate ? dayText(loan.contractDate) : "Not entered"]]} />}
         {tab === "notes" && <NotesAndPromises detail={detail} />}
         {tab === "history" && <History detail={detail} />}
       </div>
 
-      <p className="text-[13px] text-[var(--f-muted)]">Tracked balance. The official balance is in {loan.officialSystem}{loan.officialAccount ? ` (account ${loan.officialAccount})` : ""}. If the two ever differ, use More Actions, Fix balance, and say why.</p>
+      <p className="text-[13px] text-[var(--f-muted)]">If a balance is ever wrong, use More Actions, Fix balance, and say why. It stays in the history.</p>
 
       <RecordPaymentSheet open={paying} onClose={() => setPaying(false)} onDone={() => router.refresh()} staff={staff} today={today} initialId={loan.id}
         accounts={[{ id: loan.id, name: loan.customerName, accountNo: loan.accountNo, vehicle: loan.vehicle, leftCents: loan.money.leftCents, nextCents: loan.money.next?.cents ?? null, lateCents: loan.money.lateCents }]} />
@@ -193,7 +193,7 @@ function AdjustForm({ detail, onDone }: { detail: LoanDetail; onDone: (m?: strin
   return (
     <form onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await adjustBalanceAction(detail.loan.id, f.amount, f.dir, f.reason); if (r.ok) onDone("Balance adjusted."); else setError(r.error); }); }}>
       <h2 className="section-title">Fix balance</h2>
-      <p className="mt-1 text-sm text-muted">The hub adds no interest or fees on its own. If the official balance in {detail.loan.officialSystem} is different, change it here and say why. It stays in the history.</p>
+      <p className="mt-1 text-sm text-muted">Nothing is added to the balance on its own. If the balance is wrong, change it here and say why. It stays in the history.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <label className="field">Change<select className="input" value={f.dir} onChange={(e) => setF({ ...f, dir: e.target.value as "up" | "down" })}><option value="down">Lower what is owed</option><option value="up">Raise what is owed</option></select></label>
         <label className="field">By ($)<input className="input" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} inputMode="decimal" required autoComplete="off" /></label>
@@ -225,7 +225,7 @@ function StateForm({ detail, onDone }: { detail: LoanDetail; onDone: (m?: string
         <label className="field">Change this loan to<select className="input" value={to} onChange={(e) => setTo(e.target.value)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         {needsWhy && <label className="field">Why<input className="input" value={note} onChange={(e) => setNote(e.target.value)} required autoComplete="off" /></label>}
       </div>
-      {to === "paid_off" && <p className="mt-3 text-sm text-muted">Before the title is released: the official system shows $0, the last payment has cleared, the lien release is signed, and the customer has the title.</p>}
+      {to === "paid_off" && <p className="mt-3 text-sm text-muted">Before closing: the last payment has cleared and the balance is $0.</p>}
       <Err text={error} />
       <button type="submit" className="btn btn-primary mt-3" disabled={pending}>{pending ? "Saving..." : "Save"}</button>
     </form>
@@ -331,7 +331,6 @@ function Details({ detail }: { detail: LoanDetail }) {
     ["First payment expected", dayText(l.firstDue)],
     ["Behind when added", l.behindAtStartCents ? `${dollars(l.behindAtStartCents)} since ${dayText(l.behindSince)}` : "Not behind"],
     ["Contract date", l.contractDate ? dayText(l.contractDate) : "Not entered"],
-    ["Official system", `${l.officialSystem}${l.officialAccount ? `, account ${l.officialAccount}` : ""}`],
     ["VIN", l.vin ?? (l.vinEnding ? `Ends ${l.vinEnding}` : "Not entered")],
     ["Email", l.email ?? "Not entered"],
   ];

@@ -48,7 +48,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <a className="block px-4 py-2 text-sm hover:bg-[#f9fafb]" href={`/api/bhph/export/payments?${qs}`}>Payments in this range (CSV)</a>
             <a className="block px-4 py-2 text-sm hover:bg-[#f9fafb]" href="/api/bhph/export/loans">All accounts (CSV)</a>
             <a className="block px-4 py-2 text-sm hover:bg-[#f9fafb]" href="/api/bhph/export/late">Past-due list (CSV)</a>
-            <a className="block px-4 py-2 text-sm hover:bg-[#f9fafb]" href="/api/bhph/export/titles">Titles (CSV)</a>
           </div>
         </details>
       </div>
@@ -94,7 +93,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </table>
         </section>
       )}
-      <p className="text-[13px] text-[var(--f-muted)]">Tracked amounts. The official balances are in Desk Manager, DealerCenter or on paper.</p>
+      <p className="text-[13px] text-[var(--f-muted)]">Tracked amounts.</p>
     </div>
   );
 }

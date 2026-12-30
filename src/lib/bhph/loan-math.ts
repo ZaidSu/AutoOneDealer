@@ -114,7 +114,7 @@ export function statusWord(
   if (loanState === "on_hold") return { word: "On hold", tone: "hold" };
   if (loanState === "repossessed") return { word: "Repossessed", tone: "closed" };
   if (loanState === "closed") return { word: "Closed", tone: "closed" };
-  if (s.leftCents === 0) return { word: "Paid off, title not released", tone: "paid" };
+  if (s.leftCents === 0) return { word: "Paid off", tone: "paid" };
   if (s.daysLate > 0) return { word: `${s.daysLate} ${s.daysLate === 1 ? "day" : "days"} late`, tone: "late" };
   if (s.next) {
     const days = Math.round((+utc(s.next.due) - +utc(today)) / 86_400_000);

@@ -19,7 +19,6 @@ const NAV = [
   ] },
   { heading: "Operations", items: [
     { href: "/loans?view=late", label: "Past-Due Accounts", icon: "alert", match: "/loans?view=late" },
-    { href: "/titles", label: "Vehicle Titles", icon: "title" },
     { href: "/reports", label: "Reports", icon: "reports" },
   ] },
 ] as const;
@@ -31,9 +30,6 @@ const TITLES: [RegExp, string, { label: string; href: string } | null][] = [
   [/^\/loans\/[^/]+/, "Account", null],
   [/^\/loans/, "Financing Accounts", { label: "New Financing Account", href: "/loans/new" }],
   [/^\/payments/, "Payments", null],
-  [/^\/titles\/new/, "Add title", null],
-  [/^\/titles\/[^/]+/, "Title", null],
-  [/^\/titles/, "Vehicle Titles", { label: "Add title", href: "/titles/new" }],
   [/^\/reports/, "Reports", null],
 ];
 

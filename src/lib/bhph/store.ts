@@ -4,7 +4,6 @@ import type { Sql, TransactionSql } from "postgres";
 import { readyDb } from "@/lib/db";
 import { loanStatus, statusWord, todayInTexas, type Freq, type LoanStatus, type LoanTerms, type Tone } from "./loan-math";
 import { dollars } from "./money";
-import { moveTitleForNewLoan } from "./titles-store";
 
 export type LoanState = "active" | "on_hold" | "paid_off" | "repossessed" | "closed";
 export type PayMethod = "cash" | "check" | "card" | "transfer" | "other";
@@ -216,7 +215,6 @@ export async function createLoan(l: NewLoan, by: string): Promise<{ ok: true; id
         ${l.paymentCents}, ${l.frequency}, ${l.semimonthlyDays}, ${l.firstDue}, ${l.behindAtStartCents}, ${l.behindSince}, ${l.officialSystem}, ${l.officialAccount}, ${by})
       returning id`;
     await log(tx, row.id as string, "added", `Added with ${dollars(l.startingCents)} owed, ${dollars(l.paymentCents)} payments`, by);
-    await moveTitleForNewLoan(tx, { vin: l.vin, vinEnding: l.vinEnding }, by);
     return row.id as string;
   });
   return { ok: true, id };

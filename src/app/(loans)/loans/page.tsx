@@ -30,7 +30,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
   const loans = await fresh("Loans", () => listLoans());
   const sum = summarize(loans, today);
   const rows: LoanListRow[] = loans.map((l) => ({
-    id: l.id, accountNo: l.accountNo, customerName: l.customerName, phone: l.phone, vehicle: l.vehicle, vinEnding: l.vinEnding, stockNumber: l.stockNumber,
+    id: l.id, accountNo: l.accountNo, customerName: l.customerName, phone: l.phone, vehicle: l.vehicle, vin: l.vin, vinEnding: l.vinEnding,
     state: l.state, word: l.word, tone: l.tone, daysLate: l.money.daysLate, lateCents: l.money.lateCents, leftCents: l.money.leftCents,
     nextDue: l.money.next?.due ?? null, nextCents: l.money.next?.cents ?? null, lastPaidOn: l.lastPaidOn,
     promise: l.promise ? { amountCents: l.promise.amountCents, promisedFor: l.promise.promisedFor, kept: l.promise.kept, broken: !l.promise.kept && l.promise.promisedFor < today } : null,
@@ -38,14 +38,8 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
   return (
     <div>
       {header}
-      {sum.unreleased.length > 0 && (
-        <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-[#fedf89] bg-[var(--f-amber-soft)] px-4 py-3 text-sm text-[#7a2e0e]">
-          <Icon name="title" className="mt-0.5 size-5 shrink-0" />
-          <span><span className="font-semibold">Paid off, title not released:</span>{" "}{sum.unreleased.map((l, i) => <span key={l.id}>{i > 0 && ", "}<Link className="underline" href={`/loans/${l.id}`}>{l.customerName}</Link></span>)}</span>
-        </div>
-      )}
       <LoansView rows={rows} today={today} initialTab={initial} />
-      <p className="mt-4 text-[13px] text-[var(--f-muted)]">Tracked balances. The official balance is in Desk Manager, DealerCenter or on paper.</p>
+      <p className="mt-4 text-[13px] text-[var(--f-muted)]">Tracked balances. </p>
     </div>
   );
 }

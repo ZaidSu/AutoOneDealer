@@ -264,4 +264,4 @@ The restricted Stripe key needs: Customers (read), Subscriptions (write), Invoic
 
 ## Financing design (update 148)
 
-The financing side (`src/app/(loans)`) has its own light design system, scoped to the `.fin` class in `src/components/fin/fin.css`. It does not touch the AI Customer Management pages. Pages: `/finance` (overview), `/loans` (accounts table), `/loans/[id]` (account profile), `/payments` (with the Record Payment panel), `/titles`, `/reports`. The landing page (`/`) is a light workspace chooser. Accounts get a number like AO-1001 (schema version 40). Charts are plain SVG, drawn only from real payments and schedules.
+The financing side (`src/app/(loans)`) has its own light design system, scoped to the `.fin` class in `src/components/fin/fin.css`. It does not touch the AI Customer Management pages. Pages: `/finance` (overview), `/loans` (accounts table), `/loans/[id]` (account profile), `/payments` (with the Record Payment panel), `/reports`. The landing page (`/`) is a light workspace chooser. Accounts get a number like AO-1001 (schema version 40). Charts are plain SVG, drawn only from real payments and schedules.

@@ -104,7 +104,7 @@ test("status words: on time, due soon, paid off, on hold", () => {
   assert.deepEqual(t("2027-01-02"), { word: "Due soon", tone: "soon" }); // due in 3 days
   assert.deepEqual(t("2027-01-05"), { word: "Due soon", tone: "soon" }); // due today is not late
   assert.equal(statusWord("paid_off", loanStatus(terms, c(6000), "2027-06-01"), "2027-06-01").word, "Paid off");
-  assert.equal(statusWord("active", loanStatus(terms, c(6000), "2027-06-01"), "2027-06-01").word, "Paid off, title not released");
+  assert.equal(statusWord("active", loanStatus(terms, c(6000), "2027-06-01"), "2027-06-01").word, "Paid off");
   assert.equal(statusWord("on_hold", loanStatus(terms, 0, "2027-06-01"), "2027-06-01").word, "On hold");
 });
 

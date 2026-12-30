@@ -1,10 +1,10 @@
 "use client";
-// The bell: what needs attention right now (late accounts, payments due today, titles out too long).
+// The bell: what needs attention right now (late accounts, payments due today).
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 
-type Alerts = { late: number; dueToday: number; titlesOut: number; items: { id: string; text: string; href: string }[] };
+type Alerts = { late: number; dueToday: number; items: { id: string; text: string; href: string }[] };
 
 export default function Notifications() {
   const [a, setA] = useState<Alerts | null>(null);
