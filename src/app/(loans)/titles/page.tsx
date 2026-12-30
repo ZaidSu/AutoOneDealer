@@ -6,6 +6,7 @@ import { dbState, fresh } from "@/lib/db";
 import { requireLoansStaff } from "@/lib/bhph/guard";
 import { OUT_TOO_LONG_DAYS } from "@/lib/bhph/titles-core";
 import { listTitles, summarizeTitles } from "@/lib/bhph/titles-store";
+import Stat from "@/components/loans/Stat";
 
 export const metadata: Metadata = { title: "Titles" };
 export const dynamic = "force-dynamic";
@@ -25,7 +26,12 @@ export default async function TitlesPage() {
           <span className="font-semibold">Still out for more than {OUT_TOO_LONG_DAYS} days:</span> {sum.outTooLong.map((t) => `${t.vinEnding} with ${t.checkedOutTo}`).join(", ")}
         </div>
       )}
-      <p className="mb-4 text-sm text-muted">{sum.filed} titles filed · {sum.out.length} checked out</p>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Titles filed" value={String(sum.filed)} tone="blue" />
+        <Stat label="Checked out" value={String(sum.out.length)} tone={sum.out.length ? "amber" : "green"} />
+        <Stat label="Out too long" value={String(sum.outTooLong.length)} tone={sum.outTooLong.length ? "red" : "green"} note={`over ${OUT_TOO_LONG_DAYS} days`} />
+        <Stat label="In-house finance" value={String(titles.filter((t) => t.folder === 8 && !t.releasedOn).length)} tone="purple" note="folder 8" />
+      </div>
       <TitlesView outTooLongDays={OUT_TOO_LONG_DAYS} rows={titles.map((t) => ({ id: t.id, vinEnding: t.vinEnding, year: t.year, make: t.make, model: t.model, state: t.state, stockNumber: t.stockNumber, folder: t.folder, note: t.note, checkedOutTo: t.checkedOutTo, outDays: t.outDays, releasedOn: t.releasedOn, loanCustomer: t.loanCustomer }))} />
     </div>
   );

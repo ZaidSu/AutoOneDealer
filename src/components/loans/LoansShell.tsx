@@ -27,12 +27,12 @@ export default function LoansShell({ children }: { children: React.ReactNode }) 
         <Link href="/loans" className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-white hover:bg-white/10">
           <span aria-hidden className="grid size-7 place-items-center rounded-md bg-signal text-[15px] font-bold leading-none">$</span>
           <span className="text-[17px] font-semibold leading-none">Buy Here Pay Here</span>
-          <span className="hidden truncate text-sm text-[#bdbcbb] md:inline">{me?.dealershipName ?? "Auto One Motors"}</span>
+          <span className="hidden truncate border-l border-white/20 pl-2 text-sm text-[#bdbcbb] lg:inline">{me?.dealershipName ?? "Auto One Motors"}</span>
         </Link>
         <nav aria-label="Buy Here Pay Here" className="ml-2 flex items-center gap-1">
           {LINKS.map((l) => (
             <Link key={l.href} href={l.href} aria-current={l.match(pathname) ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 text-[15px] font-medium ${l.match(pathname) ? "bg-white/15 text-white" : "text-[#d9d8d7] hover:bg-white/10"}`}>{l.label}</Link>
+              className={`relative rounded-md px-3 py-1.5 text-[15px] font-medium transition-colors ${l.match(pathname) ? "bg-white/10 text-white after:absolute after:inset-x-3 after:-bottom-[7px] after:h-[3px] after:rounded-full after:bg-signal" : "text-[#d9d8d7] hover:bg-white/10 hover:text-white"}`}>{l.label}</Link>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -58,7 +58,7 @@ export default function LoansShell({ children }: { children: React.ReactNode }) 
           </div>
         </div>
       </header>
-      <main className="min-w-0 flex-1 bg-white px-4 pt-6 pb-12 sm:px-8 lg:px-10">{children}</main>
+      <main className="min-w-0 flex-1 bg-paper px-4 pt-7 pb-14 sm:px-8 lg:px-10">{children}</main>
     </div>
   );
 }

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import ToneChip from "./ToneChip";
 import type { Tone } from "@/lib/bhph/loan-math";
+
+const EDGE: Record<Tone, string> = { good: "#2f8a5b", soon: "#f59f00", late: "#e03131", paid: "#adb5bd", hold: "#8d6cd9", closed: "#adb5bd" };
 import { dayShort, dollars } from "@/lib/bhph/money";
 
 export type LoanListRow = {
@@ -46,26 +48,35 @@ export default function LoansView({ rows, today }: { rows: LoanListRow[]; today:
 
   return (
     <div>
-      <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, last 6 of VIN, stock #" aria-label="Search loans" autoComplete="off" />
-      <div role="tablist" aria-label="Loan lists" className="mt-3 flex flex-wrap gap-2">
+      <input className="input !mt-0 !h-11 !rounded-xl !bg-white shadow-card" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, last 6 of VIN, stock #" aria-label="Search loans" autoComplete="off" />
+      <div role="tablist" aria-label="Loan lists" className="mt-4 inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-white p-1 shadow-card ring-1 ring-line">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={!needle && tab === t.id} onClick={() => { setTab(t.id); setQ(""); }}
-            className={`btn ${!needle && tab === t.id ? "btn-primary" : ""}`}>
-            {t.label} <span className="ml-1.5 opacity-80">{groups[t.id].length}</span>
+            className={`rounded-lg px-3.5 py-1.5 text-[15px] font-medium transition-colors ${!needle && tab === t.id ? "bg-graphite text-white" : "text-muted hover:bg-paper hover:text-ink"}`}>
+            {t.label} <span className={`ml-1 rounded-full px-1.5 text-[13px] ${!needle && tab === t.id ? "bg-white/20" : "bg-paper"} ${t.id === "late" && groups.late.length > 0 ? "!bg-signal-soft font-semibold text-signal-dark" : ""}`}>{groups[t.id].length}</span>
           </button>
         ))}
       </div>
 
       {shown.length === 0 ? (
-        <p className="panel mt-4 p-6 text-muted">
-          {needle ? "No loan matches that." : tab === "late" ? "Nobody is late. Nice." : tab === "hold" ? "No loans are on hold." : tab === "week" ? "Nothing is due this week." : tab === "paid" ? "No paid-off loans yet." : "No loans yet. Use + Add loan."}
-        </p>
+        <div className="mt-4 rounded-2xl border border-dashed border-[#d5d5d4] bg-white px-6 py-12 text-center">
+          <p className="mx-auto grid size-14 place-items-center rounded-full bg-signal-soft text-2xl font-bold text-signal">$</p>
+          <p className="mt-3 text-lg font-semibold">
+            {needle ? "No loan matches that." : tab === "late" ? "Nobody is late. Nice." : tab === "hold" ? "No loans are on hold." : tab === "week" ? "Nothing is due this week." : tab === "paid" ? "No paid-off loans yet." : rows.length === 0 ? "No loans yet" : "No active loans."}
+          </p>
+          {!needle && rows.length === 0 && (<>
+            <p className="mx-auto mt-1 max-w-md text-muted">Add each in-house loan once: the customer, the car, what is owed, and the payment. After that you can take payments, print receipts and see who is late.</p>
+            <Link href="/loans/new" className="btn btn-primary mt-5 !h-11 px-6">+ Add the first loan</Link>
+          </>)}
+        </div>
       ) : (
-        <ul className="panel mt-4 divide-y divide-line">
+        <ul className="mt-4 space-y-2.5">
           {shown.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <li key={r.id} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-xl bg-white py-3 pl-6 pr-4 shadow-card ring-1 ring-line transition hover:shadow-lift">
+              <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: EDGE[r.tone] }} />
+              <span aria-hidden className="hidden size-10 shrink-0 place-items-center rounded-full bg-paper text-base font-semibold text-muted sm:grid">{r.customerName.trim().slice(0, 1).toUpperCase()}</span>
               <Link href={`/loans/${r.id}`} className="min-w-[200px] flex-1">
-                <span className="block text-[17px] font-semibold">{r.customerName}</span>
+                <span className="block text-[17px] font-semibold hover:underline">{r.customerName}</span>
                 <span className="block text-sm text-muted">{r.vehicle}{r.vinEnding ? ` · VIN ends ${r.vinEnding}` : ""}{r.stockNumber ? ` · ${r.stockNumber}` : ""}</span>
                 {r.promise && (
                   <span className={`mt-0.5 block text-sm ${r.promise.broken ? "font-semibold text-signal-dark" : "text-muted"}`}>

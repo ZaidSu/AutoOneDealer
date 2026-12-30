@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import DbNotice from "@/components/ui/DbNotice";
+import Stat from "@/components/loans/Stat";
 import PageHeader from "@/components/ui/PageHeader";
 import { dbState, fresh } from "@/lib/db";
 import { isDay } from "@/lib/bhph/money";
@@ -45,9 +46,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </form>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-paper p-4"><p className="text-sm text-muted">Collected</p><p className="mt-1 text-2xl font-semibold tabular-nums">{dollars(c.totalCents)}</p></div>
-        <div className="rounded-xl bg-paper p-4"><p className="text-sm text-muted">Payments</p><p className="mt-1 text-2xl font-semibold tabular-nums">{c.count}</p></div>
-        <div className="rounded-xl bg-paper p-4"><p className="text-sm text-muted">Late loans now</p><p className="mt-1 text-2xl font-semibold tabular-nums">{late.length}</p></div>
+        <Stat label="Collected" value={dollars(c.totalCents)} tone="green" />
+        <Stat label="Payments" value={String(c.count)} tone="blue" />
+        <Stat label="Late loans now" value={String(late.length)} tone={late.length ? "red" : "green"} />
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
