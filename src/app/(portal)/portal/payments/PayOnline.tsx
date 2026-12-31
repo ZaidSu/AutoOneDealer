@@ -35,8 +35,15 @@ export default function PayOnline({ loanId, options, leftCents, feeOn }: { loanI
       </div>
       <label className="field mt-3">Or another amount<input className="input !h-12" inputMode="decimal" placeholder="$0.00" value={other} onChange={(e) => setOther(e.target.value)} /></label>
       {(error || (typed && bad)) && <p role="alert" className="mt-3 rounded-lg bg-[var(--f-red-soft)] px-3 py-2 text-sm font-medium text-[var(--f-red-text)]">{error ?? bad}</p>}
-      <button type="button" className="btn btn-primary mt-4 !h-12 w-full !text-[15px]" disabled={pending || Boolean(bad)} onClick={go}>{pending ? "Opening..." : `Pay ${Number.isFinite(amount) && amount > 0 ? fmt(amount) : ""} online`}</button>
-      {fee > 0 && <p className="mt-2 text-center text-[12px] text-[var(--f-muted)]">Card fee {fmt(fee)}. Total {fmt(amount + fee)}.</p>}
+      {fee > 0 && (
+        <dl className="mt-4 space-y-1.5 rounded-xl bg-[#f6f7f9] px-4 py-3 text-[14px]" aria-label="What you will pay">
+          <div className="flex justify-between"><dt className="text-[var(--f-muted)]">Payment</dt><dd className="num">{fmt(amount)}</dd></div>
+          <div className="flex justify-between"><dt className="text-[var(--f-muted)]">Card processing fee</dt><dd className="num">{fmt(fee)}</dd></div>
+          <div className="flex justify-between border-t border-[var(--f-line)] pt-1.5 font-semibold"><dt>Total charged</dt><dd className="num">{fmt(amount + fee)}</dd></div>
+        </dl>
+      )}
+      <button type="button" className="btn btn-primary mt-4 !h-12 w-full !text-[15px]" disabled={pending || Boolean(bad)} onClick={go}>{pending ? "Opening..." : `Pay ${Number.isFinite(amount) && amount > 0 ? fmt(amount + fee) : ""} online`}</button>
+      {fee > 0 && <p className="mt-2 text-center text-[12px] text-[var(--f-muted)]">Only your {fmt(amount)} payment counts toward your balance. No fee with Zelle, Cash App, cash or check.</p>}
     </section>
   );
 }

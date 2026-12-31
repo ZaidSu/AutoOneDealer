@@ -302,3 +302,8 @@ Customers pick an amount on the portal Payments page and pay on Square's own pag
 
 ## Update 162: Autotrader lead reminders are read again
 Autotrader's "Shopper Lead Reminder" emails put a tracking link under "Email:" and the real address below it, so the shopper's email was missed and the reminder was thrown away. The address is now found below the link. The lead import also looks for reminders by name, and re-reads the last 10 days of reminders once.
+
+## Update 163: the database upgrade clears what is blocking it
+When an upgrade needs a table that another session is holding (the "financing can't read the database" error, code 55P03), the app now ends sessions stuck in a transaction or running over 20 seconds, then tries again (4 tries).
+
+## Update 164: card payments show the payment, the fee and the total on separate lines

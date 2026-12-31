@@ -746,7 +746,13 @@ await withTimeout(sql.begin(async (tx) => {
       break;
     } catch (error) {
       // 55P03 = a table was briefly locked by other work; wait a moment and try again (3 tries).
-      if ((error as { code?: string })?.code !== "55P03" || attempt >= 3) throw error;
+      if ((error as { code?: string })?.code !== "55P03" || attempt >= 4) throw error;
+      // Something is holding a table the upgrade needs: a session stuck in a transaction, or a query running far too long
+      // (an older server instance that was frozen). End those from this app's own login and try again.
+      await sql`
+        select pg_terminate_backend(pid, 1000) from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid() and usename = current_user
+          and (state like 'idle in transaction%' or (state = 'active' and now() - xact_start > interval '20 seconds'))`.catch(() => undefined);
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
     }
   }
