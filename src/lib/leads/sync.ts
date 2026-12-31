@@ -145,14 +145,14 @@ export async function syncLeads(gmail: GmailClient, { timeLimitMs = 20_000 } = {
       }
     }
 
-    // 1b3. Autotrader "Lead Reminder" emails were all skipped before. Look at the last two days once: a shopper we never got a lead for is a lead.
-    const [catchupRem] = await sql`select value from app_settings where key = 'catchup_reminders'`;
+    // 1b3. Autotrader "Lead Reminder" emails were all skipped before. Look at the last ten days once (again after the parser learned to read the address under a tracking link): a shopper we never got a lead for is a lead.
+    const [catchupRem] = await sql`select value from app_settings where key = 'catchup_reminders_v2'`;
     if (!catchupRem && Date.now() < deadline - 3000) {
-      const result = await gmail.listPage(`subject:"lead reminder" -in:sent -in:drafts after:${Math.floor(Date.now() / 1000) - 2 * 86400}`, PAGE);
+      const result = await gmail.listPage(`subject:"lead reminder" -in:sent -in:drafts after:${Math.floor(Date.now() / 1000) - 10 * 86400}`, PAGE);
       // The skipped ones were saved as empty "ignored" placeholders; clear those so the emails are read again.
       if (result.ids.length) await sql`delete from leads where message_id = any(${result.ids}) and ignored and coalesce(subject, '') = ''`;
       if (await importIds(result.ids)) {
-        await sql`insert into app_settings (key, value) values ('catchup_reminders', 'done') on conflict (key) do update set value = 'done'`;
+        await sql`insert into app_settings (key, value) values ('catchup_reminders_v2', 'done') on conflict (key) do update set value = 'done'`;
       }
     }
 

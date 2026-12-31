@@ -299,3 +299,6 @@ Customers pick an amount on the portal Payments page and pay on Square's own pag
 - **Bank autopay.** On the autopay page the customer picks Card or Bank account. The bank is linked in Square's own window (Plaid). We keep only Square ids and a charge token, never an account number. Bank payments have no fee for the customer, start as pending and finish in 2 to 3 business days (Square webhook `payment.updated` records them). A returned bank payment is voided and the account is flagged URGENT with a text to the customer. Turning autopay off disables the bank account at Square. Set `AUTOPAY_BANK=off` in Vercel to hide the bank choice.
 - **View as customer.** A "View as customer" button on each loan opens that customer's portal, read only, for 30 minutes (banner with Exit). Pay, save-card and password buttons do nothing in a preview.
 - **Taken by** now lists the sales team (reps) from the main AutoDash.
+
+## Update 162: Autotrader lead reminders are read again
+Autotrader's "Shopper Lead Reminder" emails put a tracking link under "Email:" and the real address below it, so the shopper's email was missed and the reminder was thrown away. The address is now found below the link. The lead import also looks for reminders by name, and re-reads the last 10 days of reminders once.

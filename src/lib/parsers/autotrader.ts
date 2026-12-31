@@ -35,6 +35,20 @@ function field(lines: string[], label: string): string | null {
   return null;
 }
 
+/** The shopper's email address under an "Email:" label. Autotrader sometimes puts a tracking link on the line after the label and the real address below it,
+ *  so look at the next few lines (stopping at the next label) and take the first thing that really is an address. */
+function emailNear(lines: string[]): string | null {
+  const i = lines.findIndex((l) => /^e-?mail(?: address)?\s*:/i.test(l));
+  if (i === -1) return null;
+  const chunk = [lines[i].replace(/^[^:]*:\s*/, "")];
+  for (const l of lines.slice(i + 1, i + 5)) { if (ANY_LABEL.test(l) || HEADING.test(l)) break; chunk.push(l); }
+  for (const raw of chunk.join(" ").split(/\s+/)) {
+    const t = raw.replace(/^mailto:/i, "").replace(/^[<(\[]+|[>)\],.;]+$/g, "");
+    if (t && !/^https?:/i.test(t) && EMAIL.test(t)) return t.toLowerCase();
+  }
+  return null;
+}
+
 /** Everything the shopper wrote, up to the next section. Autotrader's list of "other vehicles" is left out. */
 function buyerComments(lines: string[]): string | null {
   const start = lines.findIndex((l) => /^buyer comments\s*:/i.test(l));
@@ -65,7 +79,7 @@ export function parseAutotrader(email: { text: string; html: string }): Autotrad
   // Contact details come only from above the vehicle section, never from the footer.
   const end = lines.findIndex((l) => /^vehicle information/i.test(l) || /^if you have any questions/i.test(l));
   const contact = end > 0 ? lines.slice(0, end) : lines;
-  const email_ = field(contact, "E-?Mail(?: Address)?")?.split(/\s+/)[0]?.toLowerCase() ?? null;
+  const email_ = emailNear(contact) ?? field(contact, "E-?Mail(?: Address)?")?.split(/\s+/)[0]?.toLowerCase() ?? null;
   const zip = field(contact, "ZIP Code")?.match(/^\d{5}/)?.[0] ?? null;
   const city = field(contact, "Shopper Location");
   const year = field(lines, "Year");
@@ -101,7 +115,7 @@ export function parseLeadReminder(email: { text: string; html: string }): Autotr
   const has = (ls: string[]) => ls.some((l) => /^phone\s*:/i.test(l));
   const lines = has(fromText) ? fromText : has(fromHtml) ? fromHtml : null;
   if (!lines) return null;
-  const email_ = field(lines, "E-?Mail(?: Address)?")?.split(/\s+/)[0]?.toLowerCase() ?? null;
+  const email_ = emailNear(lines) ?? field(lines, "E-?Mail(?: Address)?")?.split(/\s+/)[0]?.toLowerCase() ?? null;
   const phone = normalizePhone(field(lines, "Phone"));
   const name = field(lines, "Name");
   const trim = field(lines, "Trim");

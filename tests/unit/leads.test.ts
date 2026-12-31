@@ -212,3 +212,13 @@ test("an Autotrader lead reminder is read as a lead (the sync ignores it when th
   assert.equal(lead!.vehicle, "2019 Chrysler 300 S");
   assert.equal(lead!.provider, "Autotrader");
 });
+
+test("an Autotrader reminder with no phone and a tracking link above the email still gives the shopper's email", () => {
+  const text = ["AutoTrader", "24-Hour Follow Up Reminder", "Recent Lead", "Name: sam sample", "Phone: Not Provided by Shopper", "Email:", "https://click.e.autotrader.com/?qs=ABl7ImQiOjUxMDcs", "sam.sample@example.com", "Vehicle Year: 2019", "Vehicle Make: Chevrolet", "Vehicle Model: Impala", "Trim: Premier", "Mileage: 67,208 miles", "Price: $15,220.00", "Dealership Name: Auto One Motors LLC"].join("\n");
+  const lead = parseLeadReminderCase({ from: "Autotrader <email@messages.autotrader.com>", subject: "Autotrader Shopper Lead Reminder: 2019 Chevrolet Impala", text, html: "", mailbox: "x@y.com" } as never);
+  assert.ok(lead, "read as a lead");
+  assert.equal(lead!.name, "Sam Sample");
+  assert.equal(lead!.phone, null);
+  assert.equal(lead!.email, "sam.sample@example.com");
+  assert.equal(lead!.vehicle, "2019 Chevrolet Impala Premier");
+});
