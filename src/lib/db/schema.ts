@@ -650,6 +650,11 @@ create table if not exists bhph_payment_claims (
 );
 create index if not exists bhph_payment_claims_status on bhph_payment_claims (status, created_at);
 alter table bhph_payment_claims enable row level security;
+-- v47: autopay can use a bank account (ACH) as well as a card. kind is 'card' or 'bank'; auth is the bank's reusable Square charge token (not an account number).
+alter table bhph_autopay add column if not exists main_kind text not null default 'card';
+alter table bhph_autopay add column if not exists main_auth text;
+alter table bhph_autopay add column if not exists backup_kind text not null default 'card';
+alter table bhph_autopay add column if not exists backup_auth text;
 `;
 
 export async function setupDatabase(): Promise<void> {

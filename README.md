@@ -294,3 +294,8 @@ Customers pick an amount on the portal Payments page and pay on Square's own pag
 
 - Customers with an open account must save a card (Autopay) before using the home, payments and history pages, when autopay is configured.
 - After paying by Zelle or Cash App the customer taps "I sent it" with the amount. Staff see it in the bell, as a blue "to confirm" tag on the Financing card, and as a box at the top of the Payments page. Confirm records a normal payment once (the amount can be fixed first); Deny records nothing. Zelle and Cash App are payment methods in Record Payment and in reports.
+
+## Update 161: bank (ACH) autopay, view as customer, taken-by names
+- **Bank autopay.** On the autopay page the customer picks Card or Bank account. The bank is linked in Square's own window (Plaid). We keep only Square ids and a charge token, never an account number. Bank payments have no fee for the customer, start as pending and finish in 2 to 3 business days (Square webhook `payment.updated` records them). A returned bank payment is voided and the account is flagged URGENT with a text to the customer. Turning autopay off disables the bank account at Square. Set `AUTOPAY_BANK=off` in Vercel to hide the bank choice.
+- **View as customer.** A "View as customer" button on each loan opens that customer's portal, read only, for 30 minutes (banner with Exit). Pay, save-card and password buttons do nothing in a preview.
+- **Taken by** now lists the sales team (reps) from the main AutoDash.

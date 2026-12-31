@@ -58,6 +58,7 @@ export default function LoanDetailView({ autopay, detail, schedule, staff, today
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <a href={`/api/bhph/preview?a=${loan.id}`} target="_blank" rel="noopener" className="btn !h-10">View as customer</a>
             {isOpen && <button type="button" className="btn btn-primary !h-10" onClick={() => setPaying(true)}><Icon name="payments" className="size-4" />Record Payment</button>}
             <div className="relative">
               <button type="button" className="btn !h-10" aria-expanded={more} aria-haspopup="menu" onClick={() => setMore((v) => !v)}>More Actions<Icon name="chevronDown" className="size-4" /></button>

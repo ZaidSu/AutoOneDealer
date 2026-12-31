@@ -4,14 +4,15 @@
 import { redirect } from "next/navigation";
 import { readyDb } from "@/lib/db";
 import { PORTAL_HOST } from "@/lib/portal-host";
+import { getPreview } from "./portal-session";
 import { sendText } from "@/lib/sms";
-import { AUTOPAY_HOUR, autopayDay, consentText, CONSENT_VERSION, nextSlot, owedNowCents, texasHour, type AttemptState, type Slot } from "./autopay-core";
+import { AUTOPAY_HOUR, autopayDay, bankConsentText, consentText, CONSENT_VERSION, nextSlot, owedNowCents, texasHour, type AttemptState, type Slot } from "./autopay-core";
 import { cardFeeCents } from "./fee-core";
 import { getFeeOn } from "./fee-store";
 import { todayInTexas } from "./loan-math";
 import { dayText, dollars } from "./money";
 import { accountsFor } from "./portal-store";
-import { chargeCardOnFile, createCard, createCustomer, disableCard, SquareError } from "./square-api";
+import { chargeBankOnFile, chargeCardOnFile, createBankAccount, createCard, createCustomer, disableBank, disableCard, getBankAccount, SquareError } from "./square-api";
 import { uuidFromText, type SquarePaymentEvent } from "./square-core";
 import { listLoans, recordPayment, voidPayment, type Loan } from "./store";
 
@@ -20,6 +21,7 @@ export const autopayConfigured = () => Boolean(process.env.SQUARE_ACCESS_TOKEN &
 /** A customer with an open account must save a card before using the rest of the portal (when autopay is turned on for the dealership). */
 export async function requireCardOnFile(base: string, acct: { id: string; state: string }): Promise<void> {
   if (!autopayConfigured() || (acct.state !== "active" && acct.state !== "on_hold")) return;
+  if (await getPreview()) return; // staff looking at the customer's view are never sent to the card page
   if (await getAutopay(acct.id).catch(() => ({ mainLabel: "", backupLabel: null, consentAt: "" }))) return;
   redirect(`${base}/autopay?a=${acct.id}&first=1`);
 }
@@ -41,7 +43,7 @@ export async function saveCard(phone: string, loanId: string, role: Slot, token:
   const acct = (await accountsFor(phone)).find((a) => a.id === loanId);
   if (!acct || (acct.state !== "active" && acct.state !== "on_hold")) return { ok: false, error: "That account can't use autopay." };
   if (!token || token.length > 400) return { ok: false, error: "Enter your card again." };
-  const [existing] = await sql`select square_customer_id, main_card_id from bhph_autopay where loan_id = ${loanId}`;
+  const [existing] = await sql`select square_customer_id, main_card_id, main_kind from bhph_autopay where loan_id = ${loanId}`;
   if (role === "main" && !agreed) return { ok: false, error: "Tick the box to agree to autopay." };
   if (role === "backup" && !existing) return { ok: false, error: "Save your main card first." };
   try {
@@ -53,11 +55,11 @@ export async function saveCard(phone: string, loanId: string, role: Slot, token:
       const old = existing?.main_card_id as string | undefined;
       await sql`insert into bhph_autopay (loan_id, square_customer_id, main_card_id, main_label, enabled, consent_at, consent_text, consent_phone)
         values (${loanId}, ${customerId}, ${card.id}, ${card.label}, true, now(), ${`[${CONSENT_VERSION}] ${text}`}, ${phone})
-        on conflict (loan_id) do update set main_card_id = excluded.main_card_id, main_label = excluded.main_label, enabled = true, consent_at = now(),
+        on conflict (loan_id) do update set main_card_id = excluded.main_card_id, main_label = excluded.main_label, main_kind = 'card', main_auth = null, enabled = true, consent_at = now(),
           consent_text = excluded.consent_text, consent_phone = excluded.consent_phone, updated_at = now()`;
-      if (old && old !== card.id) await disableCard(old);
+      if (old && old !== card.id) await (existing?.main_kind === "bank" ? disableBank(old) : disableCard(old));
     } else {
-      await sql`update bhph_autopay set backup_card_id = ${card.id}, backup_label = ${card.label}, updated_at = now() where loan_id = ${loanId}`;
+      await sql`update bhph_autopay set backup_card_id = ${card.id}, backup_label = ${card.label}, backup_kind = 'card', backup_auth = null, updated_at = now() where loan_id = ${loanId}`;
     }
     return { ok: true, label: card.label };
   } catch (e) {
@@ -66,14 +68,69 @@ export async function saveCard(phone: string, loanId: string, role: Slot, token:
   }
 }
 
+/** Bank step 1: the customer linked their bank in Square's window; save it at Square and hand back its id. */
+export async function startBank(phone: string, loanId: string, role: Slot, token: string): Promise<{ ok: true; bankAccountId: string; label: string } | { ok: false; error: string }> {
+  if (!autopayConfigured()) return { ok: false, error: "Autopay isn't turned on yet." };
+  const sql = await readyDb();
+  if (!sql) return { ok: false, error: "Try again in a minute." };
+  const acct = (await accountsFor(phone)).find((a) => a.id === loanId);
+  if (!acct || (acct.state !== "active" && acct.state !== "on_hold")) return { ok: false, error: "That account can't use autopay." };
+  if (!token || token.length > 400) return { ok: false, error: "Link your bank again." };
+  const [existing] = await sql`select square_customer_id from bhph_autopay where loan_id = ${loanId}`;
+  if (role === "backup" && !existing) return { ok: false, error: "Save your main payment method first." };
+  try {
+    const customerId = (existing?.square_customer_id as string) ?? (await createCustomer({ key: uuidFromText(`cust:${loanId}`), name: acct.customerName, phone, reference: loanId }));
+    const bank = await createBankAccount({ key: uuidFromText(`bank:${loanId}:${role}:${token}`), token, customerId });
+    if (bank.status !== "VERIFIED" || !bank.debitable) return { ok: false, error: "Square could not confirm that bank account for payments. Try another account or use a card." };
+    return { ok: true, bankAccountId: bank.id, label: bank.label };
+  } catch (e) {
+    console.error("save bank failed:", e);
+    return { ok: false, error: e instanceof SquareError && e.status < 500 ? "That bank account wasn't accepted. Try another account or use a card." : "We couldn't save the bank account. Try again in a minute." };
+  }
+}
+
+/** Bank step 2: the customer approved repeat charges; Square gave a reusable charge token. Save it and turn autopay on. */
+export async function finishBank(phone: string, loanId: string, role: Slot, bankAccountId: string, authToken: string, agreed: boolean): Promise<{ ok: true; label: string } | { ok: false; error: string }> {
+  if (!autopayConfigured()) return { ok: false, error: "Autopay isn't turned on yet." };
+  const sql = await readyDb();
+  if (!sql) return { ok: false, error: "Try again in a minute." };
+  const acct = (await accountsFor(phone)).find((a) => a.id === loanId);
+  if (!acct || (acct.state !== "active" && acct.state !== "on_hold")) return { ok: false, error: "That account can't use autopay." };
+  if (!bankAccountId || bankAccountId.length > 200 || !authToken || authToken.length > 600) return { ok: false, error: "Link your bank again." };
+  if (role === "main" && !agreed) return { ok: false, error: "Tick the box to agree to autopay." };
+  const [existing] = await sql`select square_customer_id, main_card_id, main_kind from bhph_autopay where loan_id = ${loanId}`;
+  if (role === "backup" && !existing) return { ok: false, error: "Save your main payment method first." };
+  try {
+    const customerId = (existing?.square_customer_id as string) ?? (await createCustomer({ key: uuidFromText(`cust:${loanId}`), name: acct.customerName, phone, reference: loanId }));
+    const bank = await getBankAccount(bankAccountId);
+    if (bank.customerId && bank.customerId !== customerId) return { ok: false, error: "That bank account doesn't belong to this account. Link it again." };
+    if (bank.status !== "VERIFIED" || !bank.debitable) return { ok: false, error: "Square could not confirm that bank account for payments." };
+    if (role === "main") {
+      const text = bankConsentText({ paymentCents: acct.paymentCents, label: bank.label });
+      const old = existing?.main_card_id as string | undefined;
+      await sql`insert into bhph_autopay (loan_id, square_customer_id, main_card_id, main_label, main_kind, main_auth, enabled, consent_at, consent_text, consent_phone)
+        values (${loanId}, ${customerId}, ${bank.id}, ${bank.label}, 'bank', ${authToken}, true, now(), ${`[${CONSENT_VERSION}] ${text}`}, ${phone})
+        on conflict (loan_id) do update set main_card_id = excluded.main_card_id, main_label = excluded.main_label, main_kind = 'bank', main_auth = excluded.main_auth, enabled = true, consent_at = now(),
+          consent_text = excluded.consent_text, consent_phone = excluded.consent_phone, updated_at = now()`;
+      if (old && old !== bank.id) await (existing?.main_kind === "bank" ? disableBank(old) : disableCard(old));
+    } else {
+      await sql`update bhph_autopay set backup_card_id = ${bank.id}, backup_label = ${bank.label}, backup_kind = 'bank', backup_auth = ${authToken}, updated_at = now() where loan_id = ${loanId}`;
+    }
+    return { ok: true, label: bank.label };
+  } catch (e) {
+    console.error("finish bank failed:", e);
+    return { ok: false, error: "We couldn't save the bank account. Try again in a minute." };
+  }
+}
+
 /** Turns autopay off and removes the saved cards from Square. */
 export async function removeAutopay(loanId: string, by: string): Promise<void> {
   const sql = await readyDb();
   if (!sql) return;
-  const [r] = await sql`delete from bhph_autopay where loan_id = ${loanId} returning main_card_id, backup_card_id`;
+  const [r] = await sql`delete from bhph_autopay where loan_id = ${loanId} returning main_card_id, backup_card_id, main_kind, backup_kind`;
   if (!r) return;
-  await disableCard(r.main_card_id as string);
-  if (r.backup_card_id) await disableCard(r.backup_card_id as string);
+  await (r.main_kind === "bank" ? disableBank : disableCard)(r.main_card_id as string);
+  if (r.backup_card_id) await (r.backup_kind === "bank" ? disableBank : disableCard)(r.backup_card_id as string);
   await sql`insert into bhph_events (loan_id, kind, detail, actor) values (${loanId}, 'autopay', 'Autopay turned off', ${by})`.catch(() => undefined);
 }
 
@@ -82,14 +139,18 @@ type Outcome = "paid" | "pending" | "failed" | "wait" | "retry";
 async function attempt(loan: Loan, ap: Record<string, unknown>, slot: Slot, plan: { dayNo: 0 | 1; dueOn: string }, owed: number, now: Date): Promise<Outcome> {
   const sql = (await readyDb())!;
   const today = todayInTexas(now);
-  const fee = cardFeeCents(owed, await getFeeOn());
+  const bank = (slot === "main" ? ap.main_kind : ap.backup_kind) === "bank";
+  const fee = bank ? 0 : cardFeeCents(owed, await getFeeOn()); // paying from a bank has no fee for the customer
   const [row] = await sql`insert into bhph_autopay_attempts (loan_id, due_on, day_no, slot, amount_cents, fee_cents) values (${loan.id}, ${plan.dueOn}, ${plan.dayNo}, ${slot}, ${owed}, ${fee})
     on conflict (loan_id, due_on, day_no, slot) do nothing returning id`;
   if (!row) return "wait";
   const label = (slot === "main" ? ap.main_label : ap.backup_label) as string;
   try {
     // Same key for the same try, so if this ran twice Square would still charge once.
-    const pay = await chargeCardOnFile({ key: uuidFromText(`ap:${loan.id}:${plan.dueOn}:${plan.dayNo}:${slot}`), customerId: ap.square_customer_id as string, cardId: (slot === "main" ? ap.main_card_id : ap.backup_card_id) as string, cents: owed + fee, note: `Autopay ${loan.accountNo}`, reference: loan.accountNo });
+    const key = uuidFromText(`ap:${loan.id}:${plan.dueOn}:${plan.dayNo}:${slot}`);
+    const pay = bank
+      ? await chargeBankOnFile({ key, customerId: ap.square_customer_id as string, authToken: (slot === "main" ? ap.main_auth : ap.backup_auth) as string, cents: owed, note: `Autopay ${loan.accountNo}`, reference: loan.accountNo })
+      : await chargeCardOnFile({ key, customerId: ap.square_customer_id as string, cardId: (slot === "main" ? ap.main_card_id : ap.backup_card_id) as string, cents: owed + fee, note: `Autopay ${loan.accountNo}`, reference: loan.accountNo });
     if (pay.status === "COMPLETED") {
       const r = await recordPayment({ loanId: loan.id, amountCents: owed, paidOn: today, method: "square", reference: pay.id, takenBy: "Autopay", note: `Autopay, ${label}${fee ? `, card fee ${dollars(fee)}` : ""}`, requestId: uuidFromText(pay.id) }, "Autopay", now);
       if (!r.ok) {
@@ -114,6 +175,17 @@ async function attempt(loan: Loan, ap: Record<string, unknown>, slot: Slot, plan
     console.error("autopay could not reach Square:", e);
     return "retry";
   }
+}
+
+/** A bank payment came back after it looked fine (not enough money, closed account...). Flag URGENT and text the customer. */
+async function flagReturned(loanId: string, cents: number): Promise<void> {
+  const sql = (await readyDb())!;
+  const reason = `A bank payment of ${dollars(cents)} was returned or failed. Contact the customer.`;
+  const [r] = await sql`update bhph_loans set urgent_at = now(), urgent_reason = ${reason} where id = ${loanId} and urgent_at is null returning phone, customer_name`;
+  if (!r?.phone) return;
+  const first = String(r.customer_name ?? "").trim().split(/\s+/)[0];
+  const host = process.env.PORTAL_HOST || PORTAL_HOST;
+  await sendText({ customerKey: null, phone: r.phone as string, sentBy: "Autopay", body: `Hi ${first}, this is Auto One Motors. Your bank payment of ${dollars(cents)} did not go through. Please call us today, or pay at https://${host}/payments so your account stays current.` }).catch(() => undefined);
 }
 
 /** Two days of trying failed: flag the account URGENT (once) and text the customer. */
@@ -168,7 +240,7 @@ export async function runAutopay(now = new Date()): Promise<{ paid: number; fail
 export async function handleAutopayPayment(ev: SquarePaymentEvent, now = new Date()): Promise<"recorded" | "already" | "ignored" | "review" | "voided" | "failed"> {
   const sql = await readyDb();
   if (!sql) return "ignored";
-  const [a] = await sql`select id, loan_id, amount_cents, fee_cents, status, payment_id from bhph_autopay_attempts where square_payment_id = ${ev.paymentId}`;
+  const [a] = await sql`select id, loan_id, slot, amount_cents, fee_cents, status, payment_id from bhph_autopay_attempts where square_payment_id = ${ev.paymentId}`;
   if (!a) return "ignored";
   if (ev.status === "COMPLETED") {
     if (a.status === "ok") return "already";
@@ -179,12 +251,16 @@ export async function handleAutopayPayment(ev: SquarePaymentEvent, now = new Dat
     return "recorded";
   }
   if (ev.status === "FAILED" || ev.status === "CANCELED") {
+    const [k] = await sql`select (case when ${a.slot as string} = 'main' then main_kind else backup_kind end) as kind from bhph_autopay where loan_id = ${a.loan_id as string}`;
+    const bank = k?.kind === "bank";
     if (a.status === "ok" && a.payment_id) {
       await voidPayment(a.payment_id as string, "Autopay payment failed or was returned (Square)", "Autopay");
       await sql`update bhph_autopay_attempts set status = 'failed', error = 'Returned after it was recorded; the payment was voided.', updated_at = now() where id = ${a.id}`;
+      if (bank) await flagReturned(a.loan_id as string, Number(a.amount_cents));
       return "voided";
     }
-    await sql`update bhph_autopay_attempts set status = 'failed', updated_at = now() where id = ${a.id} and status = 'pending'`;
+    const [u] = await sql`update bhph_autopay_attempts set status = 'failed', updated_at = now() where id = ${a.id} and status = 'pending' returning id`;
+    if (u && bank) await flagReturned(a.loan_id as string, Number(a.amount_cents)); // a bank payment fails days later, after the retry window, so tell staff now
     return "failed";
   }
   return "ignored";

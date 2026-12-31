@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { isConfigured, sessionSecret } from "@/lib/auth/config";
 import { seal, unseal } from "@/lib/auth/crypto";
 import { isPortalHost } from "./portal-core";
+import { can } from "@/lib/auth/access";
+import { getStaffSession } from "@/lib/auth/session";
 import { accountsFor, portalSessionOk } from "./portal-store";
 
 export const PORTAL_COOKIE = "__Host-ad_portal";
@@ -24,6 +26,28 @@ export async function getPortalPhone(): Promise<string | null> {
   if (!s || s.exp < Date.now() || !(await portalSessionOk(s.phone, s.v ?? 0))) return null;
   return s.phone;
 }
+// Staff preview: lets a signed-in manager see exactly what one customer sees. Read-only: the customer's own buttons (pay, save card, change password)
+// all use getPortalPhone(), which ignores this cookie, so nothing can be paid or changed from a preview. Expires after 30 minutes.
+export const PREVIEW_COOKIE = "__Host-ad_preview";
+type Preview = { phone: string; loanId: string; name: string; exp: number };
+
+export async function setPreview(phone: string, loanId: string, name: string) {
+  const value: Preview = { phone, loanId, name, exp: Date.now() + 30 * 60 * 1000 };
+  (await cookies()).set(PREVIEW_COOKIE, seal(value, sessionSecret()), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 30 * 60 });
+}
+export async function clearPreview() {
+  (await cookies()).set(PREVIEW_COOKIE, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
+}
+/** The preview in progress, only while a staff member who may see loans is still signed in. */
+export async function getPreview(): Promise<{ phone: string; loanId: string; name: string } | null> {
+  if (!isConfigured()) return null;
+  const s = unseal<Preview>((await cookies()).get(PREVIEW_COOKIE)?.value, sessionSecret());
+  if (!s || s.exp < Date.now()) return null;
+  const staff = await getStaffSession();
+  if (!staff || !can.viewLoans(staff.role)) return null;
+  return { phone: s.phone, loanId: s.loanId, name: s.name };
+}
+
 /** "" on the portal address (pay.autoonemotorstx.com/payments), "/portal" anywhere else. */
 export async function portalBase(): Promise<string> {
   return isPortalHost((await headers()).get("host")) ? "" : "/portal";
@@ -32,7 +56,7 @@ export async function portalBase(): Promise<string> {
 /** For signed-in pages: the customer's accounts (open ones first), or send them to sign in. */
 export async function requirePortal() {
   const base = await portalBase();
-  const phone = await getPortalPhone();
+  const phone = (await getPortalPhone()) ?? (await getPreview())?.phone ?? null;
   if (!phone) redirect(`${base}/login`);
   return { phone, base, accounts: await accountsFor(phone) };
 }

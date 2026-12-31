@@ -47,3 +47,8 @@ export function consentText(o: { paymentCents: number; feeCents: number; label: 
   const money = (c: number) => `$${(c / 100).toFixed(2)}`;
   return `I authorize Auto One Motors to charge ${o.label} for each payment on this account at 9:00 AM Central on the due date (${money(o.paymentCents)} per payment, plus any amount past due)${o.feeCents ? `, plus a card processing fee of about ${money(o.feeCents)} per payment` : ""}. If it fails I allow one more try the next day, using my backup card if I added one. I can turn autopay off any time. I can also pay with no fee by Zelle, Cash App, cash or check.`;
 }
+
+export function bankConsentText(o: { paymentCents: number; label: string }): string {
+  const money = (c: number) => `$${(c / 100).toFixed(2)}`;
+  return `I authorize Auto One Motors to take each payment on this account from ${o.label} by bank transfer (ACH) on the due date (${money(o.paymentCents)} per payment, plus any amount past due). There is no fee for paying by bank. A bank payment can take 2 to 3 business days to finish. If it fails I allow one more try the next day, using my backup if I added one. I can turn autopay off any time.`;
+}

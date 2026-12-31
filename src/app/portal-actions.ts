@@ -7,7 +7,7 @@ import { clearPortalSession, getPortalPhone, portalBase, setPortalSession } from
 import { sendResetCode } from "@/lib/bhph/portal-send";
 import * as portal from "@/lib/bhph/portal-store";
 import { createClaim } from "@/lib/bhph/claims-store";
-import { removeAutopay, saveCard } from "@/lib/bhph/autopay-store";
+import { finishBank, removeAutopay, saveCard, startBank } from "@/lib/bhph/autopay-store";
 import { createCheckout } from "@/lib/bhph/square-store";
 
 export type PortalResult = { ok: true; message?: string; url?: string } | { ok: false; error: string };
@@ -99,6 +99,19 @@ export async function saveCardAction(loanId: string, role: "main" | "backup", to
   if (!phone) return { ok: false, error: "Please sign in again." };
   if (!LOAN_ID.test(loanId) || (role !== "main" && role !== "backup")) return { ok: false, error: "Refresh the page and try again." };
   const r = await saveCard(phone, loanId, role, String(token ?? ""), Boolean(agreed));
+  return r.ok ? { ok: true, message: `${r.label} saved.` } : r;
+}
+export async function startBankAction(loanId: string, role: "main" | "backup", token: string): Promise<{ ok: true; bankAccountId: string; label: string } | { ok: false; error: string }> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  if (!LOAN_ID.test(loanId) || (role !== "main" && role !== "backup")) return { ok: false, error: "Refresh the page and try again." };
+  return startBank(phone, loanId, role, String(token ?? ""));
+}
+export async function finishBankAction(loanId: string, role: "main" | "backup", bankAccountId: string, authToken: string, agreed: boolean): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  if (!LOAN_ID.test(loanId) || (role !== "main" && role !== "backup")) return { ok: false, error: "Refresh the page and try again." };
+  const r = await finishBank(phone, loanId, role, String(bankAccountId ?? ""), String(authToken ?? ""), Boolean(agreed));
   return r.ok ? { ok: true, message: `${r.label} saved.` } : r;
 }
 export async function turnOffAutopayAction(loanId: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {

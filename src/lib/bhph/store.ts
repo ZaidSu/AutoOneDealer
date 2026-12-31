@@ -195,6 +195,9 @@ export async function receiptFor(loanId: string, paymentId: string, now = new Da
 export async function staffNames(): Promise<string[]> {
   const sql = await readyDb();
   if (!sql) return [];
+  // The "Taken by" list is the sales team from the main AutoDash (add or remove a rep there and it changes here). If the team is empty, fall back to the old list.
+  const team = await sql`select name from reps where active order by name`.catch(() => []);
+  if (team.length) return team.map((r) => r.name as string);
   const rows = await sql`select name from bhph_staff where active order by name`;
   return rows.map((r) => r.name as string);
 }
