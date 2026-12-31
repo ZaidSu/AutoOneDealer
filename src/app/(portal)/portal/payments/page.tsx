@@ -1,11 +1,14 @@
 import Icon from "@/components/fin/Icon";
+import { requireCardOnFile } from "@/lib/bhph/autopay-store";
 import { getFeeOn } from "@/lib/bhph/fee-store";
 import { squareConfigured } from "@/lib/bhph/square-store";
 import { dayText, dollars } from "@/lib/bhph/money";
 import { requirePortal } from "@/lib/bhph/portal-session";
 import PortalFrame from "../PortalFrame";
 import Switcher from "../Switcher";
+import { claimsFor } from "@/lib/bhph/claims-store";
 import CopyButton from "./CopyButton";
+import SentIt from "./SentIt";
 import PayOnline from "./PayOnline";
 
 export const metadata = { title: "Payments" };
@@ -18,6 +21,8 @@ export default async function PortalPayments({ searchParams }: { searchParams: P
   const { base, accounts } = await requirePortal();
   const { a, paid } = await searchParams;
   const acct = accounts.find((x) => x.id === a) ?? accounts[0];
+  if (acct) await requireCardOnFile(base, acct);
+  const recent = acct ? await claimsFor(acct.id).catch(() => []) : [];
   const zelle = clean(process.env.PAY_ZELLE);
   const cash = clean(process.env.PAY_CASHAPP);
   if (!acct) return <PortalFrame active="/payments"><p className="mt-6 text-[var(--f-muted)]">No accounts found.</p></PortalFrame>;
@@ -45,18 +50,24 @@ export default async function PortalPayments({ searchParams }: { searchParams: P
       {methods.length === 0 ? <p className="f-card p-5 text-[var(--f-muted)]">Ask the dealership how to pay.</p> : (
         <div className="space-y-3">
           {zelle && (
-            <div className="f-card p-5">
-              <div className="flex items-center gap-4"><span className="grid size-11 place-items-center rounded-xl bg-[#f2f4f7] text-[#344054]"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold">Zelle</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {zelle}</p></div><CopyButton text={zelle} label="Copy email" /></div>
+            <div className="f-card border-l-[6px] !border-l-[#6D1ED4] p-5">
+              <div className="flex items-center gap-4"><span className="grid size-11 place-items-center rounded-xl bg-[#6D1ED4] text-white"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold text-[#6D1ED4]">Zelle</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {zelle}</p></div><CopyButton text={zelle} label="Copy email" color="#6D1ED4" /></div>
               <p className="mt-3 text-[13px] text-[var(--f-muted)]">Tap Copy email, then open your bank app, choose Zelle, paste it, and put {acct.accountNo} in the note.</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {[["Chase", "https://www.chase.com"], ["Wells Fargo", "https://www.wellsfargo.com"], ["Bank of America", "https://www.bankofamerica.com"], ["Capital One", "https://www.capitalone.com"]].map(([n, u]) => <a key={n} href={u} target="_blank" rel="noopener noreferrer" className="btn btn-sm">Open {n}</a>)}
+                {[["Chase", "https://www.chase.com", "#117ACA"], ["Wells Fargo", "https://www.wellsfargo.com", "#D71E28"], ["Bank of America", "https://www.bankofamerica.com", "#012169"], ["Capital One", "https://www.capitalone.com", "#004977"]].map(([n, u, c]) => <a key={n} href={u} target="_blank" rel="noopener noreferrer" style={{ background: c, borderColor: c, color: "#fff" }} className="btn btn-sm !font-semibold">Open {n}</a>)}
               </div>
             </div>
           )}
           {cash && (
-            <div className="f-card flex items-center gap-4 p-5"><span className="grid size-11 place-items-center rounded-xl bg-[#f2f4f7] text-[#344054]"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold">Cash App</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {cash}</p></div><a className="btn btn-sm btn-primary shrink-0" href={`https://cash.app/${cash.startsWith("$") ? cash : "$" + cash}`} target="_blank" rel="noopener noreferrer">Open Cash App</a></div>
+            <div className="f-card flex items-center gap-4 border-l-[6px] !border-l-[#00B843] p-5"><span className="grid size-11 place-items-center rounded-xl bg-[#00D632] text-white"><Icon name="payments" className="size-5" /></span><div className="min-w-0 flex-1"><p className="font-semibold text-[#008a31]">Cash App</p><p className="break-all text-sm text-[var(--f-muted)]">Send to {cash}</p></div><a style={{ background: "#00B843", borderColor: "#00B843", color: "#fff" }} className="btn btn-sm shrink-0 !font-semibold" href={`https://cash.app/${cash.startsWith("$") ? cash : "$" + cash}`} target="_blank" rel="noopener noreferrer">Open Cash App</a></div>
           )}
         </div>
+      )}
+      {methods.length > 0 && acct.leftCents > 0 && <SentIt loanId={acct.id} methods={[...(zelle ? ["zelle" as const] : []), ...(cash ? ["cashapp" as const] : [])]} defaultCents={Math.min(acct.nextCents ?? 0, acct.leftCents)} />}
+      {recent.length > 0 && (
+        <ul className="f-card mt-3 divide-y divide-[var(--f-line)]" aria-label="Payments you told us about">
+          {recent.map((c) => <li key={c.id} className="flex items-center justify-between px-5 py-3 text-sm"><span>{dollars(c.amountCents)} by {c.method === "zelle" ? "Zelle" : "Cash App"}</span><span className={c.status === "confirmed" ? "font-medium text-[var(--f-green)]" : c.status === "denied" ? "font-medium text-[var(--f-red-text)]" : "text-[var(--f-muted)]"}>{c.status === "confirmed" ? "Received" : c.status === "denied" ? "Not found. Call us." : "We are checking"}</span></li>)}
+        </ul>
       )}
       <div className="mt-5 rounded-xl bg-[var(--f-blue-soft)] p-4 text-sm text-[#1d4ed8]">
         <p className="font-semibold">Put {acct.accountNo} in the note.</p>

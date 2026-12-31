@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { useState } from "react";
-import { portalActivateAction, portalChangePasswordAction, portalForgotAction, portalLoginAction, portalResetAction, type PortalResult } from "@/app/portal-actions";
+import { portalActivateAction, portalChangePasswordAction, portalEmailAction, portalForgotAction, portalLoginAction, portalResetAction, type PortalResult } from "@/app/portal-actions";
 
 function Msg({ r }: { r: PortalResult | null }) {
   if (!r) return null;
@@ -75,4 +75,32 @@ export function ForgotFlow({ base }: { base: string }) {
       <p className="text-center text-[14px]"><a href={`${base}/login`} className="font-medium text-[var(--f-muted)] underline underline-offset-2">Back to sign in</a></p>
     </div>
   );
+}
+
+/** Profile: the email can be added, changed or removed. */
+export function EmailForm({ email }: { email: string | null }) {
+  const [editing, setEditing] = useState(false);
+  const [r, act, pending] = useActionState(async (p: PortalResult | null, f: FormData) => { const x = await portalEmailAction(p, f); if (x.ok) setEditing(false); return x; }, null);
+  if (!editing) {
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <span className={email ? "break-all font-medium" : "text-[var(--f-muted)]"}>{email ?? "No email yet"}</span>
+        <button type="button" className="btn btn-sm shrink-0" onClick={() => setEditing(true)}>{email ? "Edit" : "Add email"}</button>
+      </div>
+    );
+  }
+  return (
+    <form action={act} className="space-y-3">
+      <input className="input !h-12" name="email" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" defaultValue={email ?? ""} />
+      <Msg r={r} />
+      <div className="flex gap-2"><button type="submit" className="btn btn-primary" disabled={pending}>{pending ? "Saving..." : "Save"}</button><button type="button" className="btn btn-ghost" onClick={() => setEditing(false)}>Cancel</button></div>
+    </form>
+  );
+}
+
+/** Profile: the password row shows dots and opens the change form. */
+export function PasswordRow() {
+  const [open, setOpen] = useState(false);
+  if (open) return <div><PasswordForm /><button type="button" className="btn btn-ghost mt-2 w-full" onClick={() => setOpen(false)}>Cancel</button></div>;
+  return <div className="flex items-center justify-between gap-3"><span className="tracking-[0.2em]" aria-label="Password hidden">••••••••</span><button type="button" className="btn btn-sm shrink-0" onClick={() => setOpen(true)}>Change</button></div>;
 }

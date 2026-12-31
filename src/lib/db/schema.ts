@@ -632,6 +632,24 @@ create table if not exists bhph_autopay_attempts (
 );
 create index if not exists bhph_autopay_attempts_pay on bhph_autopay_attempts (square_payment_id);
 alter table bhph_autopay_attempts enable row level security;
+-- v46: "I sent it": a customer says they paid by Zelle or Cash App; staff confirm or deny. Zelle and Cash App become payment methods.
+alter table bhph_payments drop constraint if exists bhph_payments_method_check;
+alter table bhph_payments add constraint bhph_payments_method_check check (method in ('cash','check','card','transfer','other','square','zelle','cashapp'));
+create table if not exists bhph_payment_claims (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references bhph_loans(id),
+  amount_cents bigint not null check (amount_cents > 0),
+  method text not null check (method in ('zelle','cashapp')),
+  status text not null default 'pending' check (status in ('pending','confirmed','denied')),
+  created_by text,
+  decided_by text,
+  decided_at timestamptz,
+  decided_note text,
+  payment_id uuid,
+  created_at timestamptz not null default now()
+);
+create index if not exists bhph_payment_claims_status on bhph_payment_claims (status, created_at);
+alter table bhph_payment_claims enable row level security;
 `;
 
 export async function setupDatabase(): Promise<void> {

@@ -18,7 +18,7 @@ export type DashData = {
 };
 
 const RANGES = [{ id: "7", label: "Last 7 days", days: 7 }, { id: "30", label: "Last 30 days", days: 30 }, { id: "90", label: "Last 90 days", days: 90 }] as const;
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online", zelle: "Zelle", cashapp: "Cash App" };
 
 export default function FinanceDashboard({ d }: { d: DashData }) {
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("30");

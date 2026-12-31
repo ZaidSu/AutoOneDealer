@@ -1,6 +1,7 @@
 // Autopay: the customer saves a card on Square (and, if they like, a backup card). At 9 AM Texas time on the due date we charge it.
 // If that fails we try the backup the same day; the next day we try the main card again, then the backup. If it still fails the account
 // is flagged URGENT for staff and the customer gets a text. Card numbers never touch this server.
+import { redirect } from "next/navigation";
 import { readyDb } from "@/lib/db";
 import { PORTAL_HOST } from "@/lib/portal-host";
 import { sendText } from "@/lib/sms";
@@ -15,6 +16,13 @@ import { uuidFromText, type SquarePaymentEvent } from "./square-core";
 import { listLoans, recordPayment, voidPayment, type Loan } from "./store";
 
 export const autopayConfigured = () => Boolean(process.env.SQUARE_ACCESS_TOKEN && process.env.SQUARE_LOCATION_ID && process.env.SQUARE_APPLICATION_ID);
+
+/** A customer with an open account must save a card before using the rest of the portal (when autopay is turned on for the dealership). */
+export async function requireCardOnFile(base: string, acct: { id: string; state: string }): Promise<void> {
+  if (!autopayConfigured() || (acct.state !== "active" && acct.state !== "on_hold")) return;
+  if (await getAutopay(acct.id).catch(() => ({ mainLabel: "", backupLabel: null, consentAt: "" }))) return;
+  redirect(`${base}/autopay?a=${acct.id}&first=1`);
+}
 
 export type AutopayInfo = { mainLabel: string; backupLabel: string | null; consentAt: string };
 

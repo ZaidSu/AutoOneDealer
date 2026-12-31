@@ -176,3 +176,21 @@ export async function accountsFor(phone: string, now = new Date()): Promise<Port
   }
   return out;
 }
+
+/** The email on the customer's accounts (they may not have one). */
+export async function getPortalEmail(phone: string): Promise<string | null> {
+  const sql = await readyDb();
+  if (!sql) return null;
+  const [r] = await sql`select email from bhph_loans where phone = ${phone} and email is not null and email <> '' order by created_at desc limit 1`;
+  return (r?.email as string) ?? null;
+}
+
+/** The customer adds, changes or clears their email. It is saved on all of their accounts. */
+export async function setPortalEmail(phone: string, email: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const sql = await readyDb();
+  if (!sql) return { ok: false, error: "Try again in a minute." };
+  const e = email.trim().toLowerCase();
+  if (e.length > 160 || (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) return { ok: false, error: "That email doesn't look right." };
+  await sql`update bhph_loans set email = ${e || null} where phone = ${phone}`;
+  return { ok: true };
+}

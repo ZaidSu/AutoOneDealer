@@ -6,6 +6,7 @@ import { PORTAL_HOST } from "@/lib/portal-host";
 import { clearPortalSession, getPortalPhone, portalBase, setPortalSession } from "@/lib/bhph/portal-session";
 import { sendResetCode } from "@/lib/bhph/portal-send";
 import * as portal from "@/lib/bhph/portal-store";
+import { createClaim } from "@/lib/bhph/claims-store";
 import { removeAutopay, saveCard } from "@/lib/bhph/autopay-store";
 import { createCheckout } from "@/lib/bhph/square-store";
 
@@ -107,4 +108,22 @@ export async function turnOffAutopayAction(loanId: string): Promise<{ ok: true; 
   if (!own) return { ok: false, error: "Refresh the page and try again." };
   await removeAutopay(loanId, `portal:${phone}`);
   return { ok: true, message: "Autopay is off." };
+}
+
+// --- "I sent it" (Zelle / Cash App): staff confirm before it counts ---
+export async function claimPaymentAction(loanId: string, method: string, amount: string): Promise<PortalResult> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  if (!UUID.test(loanId)) return { ok: false, error: "Refresh the page and try again." };
+  const cents = Math.round(parseFloat(String(amount ?? "").replace(/[^0-9.]/g, "")) * 100);
+  const r = await createClaim(phone, loanId, cents, String(method));
+  return r.ok ? { ok: true, message: "Sent." } : r;
+}
+
+export async function portalEmailAction(_prev: PortalResult | null, form: FormData): Promise<PortalResult> {
+  const phone = await getPortalPhone();
+  if (!phone) return { ok: false, error: "Please sign in again." };
+  const email = String(form.get("email") ?? "");
+  const r = await portal.setPortalEmail(phone, email);
+  return r.ok ? { ok: true, message: email.trim() ? "Email saved." : "Email removed." } : r;
 }

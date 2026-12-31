@@ -7,7 +7,7 @@ import Icon from "@/components/fin/Icon";
 import Wordmark from "@/components/fin/Wordmark";
 import "@/components/fin/fin.css";
 
-export type StartData = { name: string; initials: string; role: string; dateLabel: string; canFinance: boolean; finance: { open: number; late: number; dueWeek: number; urgent: number } | null };
+export type StartData = { name: string; initials: string; role: string; dateLabel: string; canFinance: boolean; finance: { open: number; late: number; dueWeek: number; urgent: number; claims: number } | null };
 
 function Arrow({ busy }: { busy: boolean }) {
   return busy ? <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="chevron" className="size-4" />;
@@ -62,9 +62,12 @@ export default function StartBoxes({ data }: { data: StartData }) {
             <span className="mt-auto inline-flex items-center gap-1.5 pt-6 text-[14px] font-semibold text-white">Open Customer Management<Arrow busy={going === "crm"} /></span>
           </Link>
           {data.canFinance && (
-            <Link href={data.finance && data.finance.urgent > 0 ? "/loans?view=urgent" : "/finance"} onClick={() => setGoing("fin")} className="group relative flex flex-col rounded-2xl border border-[#9f1c24] bg-gradient-to-br from-[#8a1c24] via-[#b42330] to-[#e0452f] p-6 text-white shadow-[0_12px_28px_-12px_rgba(180,35,48,0.65)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-12px_rgba(180,35,48,0.75)]">
+            <Link href={data.finance && data.finance.urgent > 0 ? "/loans?view=urgent" : data.finance && data.finance.claims > 0 ? "/payments" : "/finance"} onClick={() => setGoing("fin")} className="group relative flex flex-col rounded-2xl border border-[#9f1c24] bg-gradient-to-br from-[#8a1c24] via-[#b42330] to-[#e0452f] p-6 text-white shadow-[0_12px_28px_-12px_rgba(180,35,48,0.65)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-12px_rgba(180,35,48,0.75)]">
               {data.finance && data.finance.urgent > 0 && (
                 <span role="status" aria-label={`${data.finance.urgent} urgent`} className="absolute -left-2 -top-2 flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border-2 border-white bg-[#f04438] px-2 text-[12px] font-bold uppercase tracking-wide text-white shadow-[0_4px_10px_-2px_rgba(0,0,0,0.35)]">{data.finance.urgent} Urgent</span>
+              )}
+              {data.finance && data.finance.claims > 0 && (
+                <span role="status" className="absolute -right-2 -top-2 flex h-7 items-center rounded-full border-2 border-white bg-[#2563eb] px-2.5 text-[12px] font-bold text-white shadow-[0_4px_10px_-2px_rgba(0,0,0,0.35)]">{data.finance.claims} to confirm</span>
               )}
               <span className="grid size-11 place-items-center rounded-xl bg-white/20 text-white"><Icon name="payments" className="size-6" /></span>
               <h2 className="mt-5 text-xl font-semibold tracking-tight">In-House Financing</h2>

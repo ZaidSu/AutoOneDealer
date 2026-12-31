@@ -10,7 +10,7 @@ import RecordPaymentSheet, { type PayAccount } from "./RecordPaymentSheet";
 import { dayShort, dollars } from "@/lib/bhph/money";
 
 export type PayRow = { id: string; loanId: string; receiptNo: number; paidOn: string; customerName: string; vehicle: string; amountCents: number; method: string; reference: string | null; takenBy: string; voided: boolean; voidReason: string | null };
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online", zelle: "Zelle", cashapp: "Cash App" };
 const PAGE = 25;
 
 export default function PaymentsView({ rows, accounts, staff, today, from, to, todayCents, monthCents, voidedCount, voidedCents }: {

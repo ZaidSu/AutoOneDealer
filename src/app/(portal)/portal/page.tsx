@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import Icon from "@/components/fin/Icon";
 import Badge from "@/components/fin/Badge";
 import { Progress } from "@/components/fin/charts";
 import { dayShort, dayText, dollars } from "@/lib/bhph/money";
-import { autopayConfigured, getAutopay } from "@/lib/bhph/autopay-store";
+import { autopayConfigured, getAutopay, requireCardOnFile } from "@/lib/bhph/autopay-store";
 import { requirePortal } from "@/lib/bhph/portal-session";
 import PortalFrame from "./PortalFrame";
 import Switcher from "./Switcher";
@@ -12,17 +11,17 @@ import Switcher from "./Switcher";
 export const metadata = { title: "Home" };
 export const dynamic = "force-dynamic";
 
-export default async function PortalHome({ searchParams }: { searchParams: Promise<{ a?: string; skip?: string }> }) {
+export default async function PortalHome({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
   const { base, accounts } = await requirePortal();
-  const { a, skip } = await searchParams;
+  const { a } = await searchParams;
   const acct = accounts.find((x) => x.id === a) ?? accounts[0];
   if (!acct) return <PortalFrame active=""><div className="f-card mt-6 p-6 text-center"><h1 className="text-lg font-semibold">No accounts found</h1><p className="mt-1 text-[var(--f-muted)]">Please contact the dealership.</p></div></PortalFrame>;
   const pct = acct.financedCents > 0 ? (acct.paidCents / acct.financedCents) * 100 : 0;
   const open = acct.state === "active";
   const behind = acct.lateCents > 0;
   const needAutopay = open && autopayConfigured() && !(await getAutopay(acct.id).catch(() => null));
-  // Autopay comes first: right after creating a password (or signing in), a customer without it lands on the card page.
-  if (needAutopay && skip !== "1") redirect(`${base}/autopay?a=${acct.id}&first=1`);
+  // A card on file comes first: a customer without one is sent to the card page.
+  await requireCardOnFile(base, acct);
   return (
     <PortalFrame active="">
       <p className="text-[var(--f-muted)]">Hello,</p>

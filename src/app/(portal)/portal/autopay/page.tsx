@@ -21,7 +21,7 @@ export default async function PortalAutopay({ searchParams }: { searchParams: Pr
   const open = acct.state === "active" || acct.state === "on_hold";
   return (
     <PortalFrame active="">
-      {first === "1" && on && !cur && <p className="mb-3 rounded-xl bg-[var(--f-blue-soft)] px-4 py-3 text-sm font-medium text-[#1d4ed8]">Welcome! Last step: add the card you want us to charge for your payments.</p>}
+      {first === "1" && on && !cur && <p className="mb-3 rounded-xl bg-[var(--f-blue-soft)] px-4 py-3 text-sm font-medium text-[#1d4ed8]">Welcome! Before you continue, add the card you want us to charge for your payments. A card on file is required for financing accounts.</p>}
       <h1 className="mb-4 text-[1.6rem] font-semibold tracking-tight">Autopay</h1>
       <Switcher accounts={accounts} current={acct.id} href={`${base}/autopay`} />
       {!on || !open ? (
@@ -32,7 +32,6 @@ export default async function PortalAutopay({ searchParams }: { searchParams: Pr
           <AutopayClient loanId={acct.id} cfg={{ appId: process.env.SQUARE_APPLICATION_ID ?? "", locationId: process.env.SQUARE_LOCATION_ID ?? "", sandbox: process.env.SQUARE_ENV === "sandbox" }} current={cur ? { main: cur.mainLabel, backup: cur.backupLabel } : null} consent={consentText({ paymentCents: acct.paymentCents, feeCents: fee, label: "my card" })} />
         </>
       )}
-      {first === "1" && on && !cur && <p className="mt-5 text-center"><a className="text-sm font-medium text-[var(--f-muted)] underline" href={`${base}/?skip=1&a=${acct.id}`}>Skip for now</a></p>}
     </PortalFrame>
   );
 }

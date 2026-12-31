@@ -7,7 +7,7 @@ import Icon from "./Icon";
 import { dollars } from "@/lib/bhph/money";
 
 export type PayAccount = { id: string; name: string; accountNo: string; vehicle: string; leftCents: number; nextCents: number | null; lateCents: number };
-const METHODS = [["cash", "Cash"], ["check", "Check"], ["card", "Card (taken elsewhere)"], ["transfer", "Bank transfer, Zelle or Cash App"], ["other", "Other"]] as const;
+const METHODS = [["cash", "Cash"], ["check", "Check"], ["card", "Card (taken elsewhere)"], ["zelle", "Zelle"], ["cashapp", "Cash App"], ["transfer", "Bank transfer"], ["other", "Other"]] as const;
 
 export default function RecordPaymentSheet({ accounts, staff, today, open, onClose, onDone, initialId }: {
   accounts: PayAccount[]; staff: string[]; today: string; open: boolean; onClose: () => void; onDone: () => void; initialId?: string;

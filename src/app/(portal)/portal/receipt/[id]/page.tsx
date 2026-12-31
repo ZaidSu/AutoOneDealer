@@ -8,7 +8,7 @@ import PortalFrame from "../../PortalFrame";
 
 export const metadata = { title: "Receipt" };
 export const dynamic = "force-dynamic";
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online", zelle: "Zelle", cashapp: "Cash App" };
 
 export default async function PortalReceipt({ params }: { params: Promise<{ id: string }> }) {
   const { base, accounts } = await requirePortal();

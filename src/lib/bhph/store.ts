@@ -6,7 +6,7 @@ import { loanStatus, statusWord, todayInTexas, type Freq, type LoanStatus, type 
 import { dollars } from "./money";
 
 export type LoanState = "active" | "on_hold" | "paid_off" | "repossessed" | "closed";
-export type PayMethod = "cash" | "check" | "card" | "transfer" | "other" | "square";
+export type PayMethod = "cash" | "check" | "card" | "transfer" | "other" | "square" | "zelle" | "cashapp";
 
 export type Promise_ = { id: string; amountCents: number; promisedFor: string; note: string | null; kept: boolean; createdAt: number };
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Badge from "@/components/fin/Badge";
+import { requireCardOnFile } from "@/lib/bhph/autopay-store";
 import { dayText, dollars } from "@/lib/bhph/money";
 import { requirePortal } from "@/lib/bhph/portal-session";
 import PortalFrame from "../PortalFrame";
@@ -7,12 +8,13 @@ import Switcher from "../Switcher";
 
 export const metadata = { title: "History" };
 export const dynamic = "force-dynamic";
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Bank transfer", other: "Other", square: "Online", zelle: "Zelle", cashapp: "Cash App" };
 
 export default async function PortalHistory({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
   const { base, accounts } = await requirePortal();
   const { a } = await searchParams;
   const acct = accounts.find((x) => x.id === a) ?? accounts[0];
+  if (acct) await requireCardOnFile(base, acct);
   return (
     <PortalFrame active="/history">
       <h1 className="mb-4 text-[1.6rem] font-semibold tracking-tight">Payment history</h1>

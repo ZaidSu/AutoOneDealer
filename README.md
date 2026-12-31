@@ -289,3 +289,8 @@ Customers pick an amount on the portal Payments page and pay on Square's own pag
 - Card fees are paid by the customer, capped at the lesser of $10 or 5% of the payment (Texas Finance Code 348.416). The owner can switch the fee off on the Payments page. Only the payment (not the fee) counts toward the balance.
 - Staff can fix a customer's name, phone and email (More Actions, Edit customer info). Changing the phone turns off the old number's sign-in and can text the new number a link.
 - Finance software bill: $22.99 a month, charged 6 months at a time: $137.94 on January 1 and July 1, starting January 1, 2027.
+
+## Zelle / Cash App confirmations and card on file (update 159)
+
+- Customers with an open account must save a card (Autopay) before using the home, payments and history pages, when autopay is configured.
+- After paying by Zelle or Cash App the customer taps "I sent it" with the amount. Staff see it in the bell, as a blue "to confirm" tag on the Financing card, and as a box at the top of the Payments page. Confirm records a normal payment once (the amount can be fixed first); Deny records nothing. Zelle and Cash App are payment methods in Record Payment and in reports.

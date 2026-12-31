@@ -15,7 +15,7 @@ import { listLoans, paymentsBetween } from "@/lib/bhph/store";
 export const metadata: Metadata = { title: "Reports" };
 export const dynamic = "force-dynamic";
 
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Transfer", other: "Other", square: "Online (Square)" };
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", card: "Card", transfer: "Transfer", other: "Other", square: "Online (Square)", zelle: "Zelle", cashapp: "Cash App" };
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   await requireLoansStaff();

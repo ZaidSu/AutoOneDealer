@@ -6,6 +6,7 @@ import { getStaffSession } from "@/lib/auth/session";
 import { FREQUENCIES, todayInTexas, type Freq } from "@/lib/bhph/loan-math";
 import { centsFromTyped, centsFromTypedOrZero, isDay } from "@/lib/bhph/money";
 import * as store from "@/lib/bhph/store";
+import { confirmClaim, denyClaim } from "@/lib/bhph/claims-store";
 import { clearUrgent, removeAutopay } from "@/lib/bhph/autopay-store";
 import { setFeeOn } from "@/lib/bhph/fee-store";
 import { sendPortalInvite } from "@/lib/bhph/portal-send";
@@ -102,7 +103,7 @@ export async function takePaymentAction(input: PaymentFormInput): Promise<LoanAc
   if (input.paidOn > today) return fail("The payment date can't be in the future.");
   const daysBack = Math.round((+new Date(`${today}T00:00:00Z`) - +new Date(`${input.paidOn}T00:00:00Z`)) / 86_400_000);
   if (daysBack > 30 && !input.confirmedOld) return fail(`That date is ${daysBack} days ago. Tick the box to confirm it is right.`);
-  const method = ["cash", "check", "card", "transfer", "other"].includes(input.method) ? (input.method as store.PayMethod) : null;
+  const method = ["cash", "check", "card", "transfer", "other", "zelle", "cashapp"].includes(input.method) ? (input.method as store.PayMethod) : null;
   if (!method) return fail("Pick how it was paid.");
   const reference = clean(input.reference, 60) || null;
   if ((method === "check" || method === "card" || method === "transfer") && !reference) {
@@ -215,4 +216,22 @@ export async function setCardFeeAction(on: boolean): Promise<LoanActionResult> {
   if (!staff || !(staff.role === "owner" || staff.role === "developer")) return fail("Only the owner can change this.");
   await setFeeOn(Boolean(on));
   return { ok: true, message: on ? "Customers pay the card fee." : "Card fee turned off." };
+}
+
+// ---- "I sent it" requests from customers ----
+export async function confirmClaimAction(id: string, amount: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(id)) return fail("That request isn't there anymore.");
+  const cents = Math.round(parseFloat(String(amount ?? "").replace(/[^0-9.]/g, "")) * 100);
+  if (!Number.isFinite(cents) || cents < 100) return fail("Enter the amount you received.");
+  const r = await confirmClaim(id, staff.email, cents);
+  return r.ok ? { ok: true, message: "Confirmed and recorded." } : fail(r.error);
+}
+export async function denyClaimAction(id: string): Promise<LoanActionResult> {
+  const staff = await staffOk();
+  if (!staff) return NOT_ALLOWED;
+  if (!UUID.test(id)) return fail("That request isn't there anymore.");
+  const r = await denyClaim(id, staff.email, null);
+  return r.ok ? { ok: true, message: "Denied." } : fail(r.error);
 }
